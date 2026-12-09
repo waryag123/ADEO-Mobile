@@ -1,0 +1,48 @@
+name: Build ADEO Mobile APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Extract project
+        run: unzip -q 'ADEO-Mobile-0.3-cloud-build-2.zip'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        run: |
+          cd ADEO-Mobile
+          gradle --no-daemon assembleDebug
+
+      - name: Package APK
+        run: |
+          mkdir -p release
+          cp ADEO-Mobile/app/build/outputs/apk/debug/app-debug.apk release/ADEO-Mobile.apk
+          cd release
+          zip ADEO-Mobile-APK.zip ADEO-Mobile.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ADEO-Mobile-APK
+          path: release/ADEO-Mobile-APK.zip
+          retention-days: 30
