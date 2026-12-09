@@ -1,4 +1,4 @@
-name: Build ADEO Mobile APK and ZIP
+name: Build ADEO Mobile APK
 
 on:
   push:
@@ -19,18 +19,18 @@ jobs:
         with:
           gradle-version: 8.4
 
-      - name: Generate Project Files
+      - name: Create Project Files
         run: |
-          python3 - << 'EOF'
-          import os
+          mkdir -p app/src/main/java/com/adeo/mobile
 
-          files = {
-              "gradle.properties": """org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m
+          cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m
           android.useAndroidX=true
           android.nonTransitiveRClass=true
-          """,
+          EOF
 
-              "settings.gradle.kts": """pluginManagement {
+          cat << 'EOF' > settings.gradle.kts
+          pluginManagement {
               repositories {
                   google()
                   mavenCentral()
@@ -46,15 +46,17 @@ jobs:
           }
           rootProject.name = "ADEOMobile"
           include(":app")
-          """,
+          EOF
 
-              "build.gradle.kts": """plugins {
+          cat << 'EOF' > build.gradle.kts
+          plugins {
               id("com.android.application") version "8.2.2" apply false
               id("org.jetbrains.kotlin.android") version "1.9.22" apply false
           }
-          """,
+          EOF
 
-              "app/build.gradle.kts": """plugins {
+          cat << 'EOF' > app/build.gradle.kts
+          plugins {
               id("com.android.application")
               id("org.jetbrains.kotlin.android")
           }
@@ -67,14 +69,13 @@ jobs:
                   applicationId = "com.adeo.mobile"
                   minSdk = 24
                   targetSdk = 34
-                  versionCode = 2
-                  versionName = "1.1"
+                  versionCode = 1
+                  versionName = "1.0"
               }
 
               buildTypes {
                   release {
                       isMinifyEnabled = false
-                      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
                   }
               }
               compileOptions {
@@ -95,7 +96,6 @@ jobs:
           dependencies {
               val composeBom = platform("androidx.compose:compose-bom:2024.02.00")
               implementation(composeBom)
-
               implementation("androidx.core:core-ktx:1.12.0")
               implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
               implementation("androidx.activity:activity-compose:1.8.2")
@@ -106,21 +106,19 @@ jobs:
               implementation("androidx.compose.material:material-icons-extended")
               implementation("androidx.navigation:navigation-compose:2.7.7")
           }
-          """,
+          EOF
 
-              "app/src/main/AndroidManifest.xml": """<?xml version="1.0" encoding="utf-8"?>
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <application
                   android:allowBackup="true"
                   android:icon="@android:drawable/sym_def_app_icon"
                   android:label="ADEO Mobile"
-                  android:roundIcon="@android:drawable/sym_def_app_icon"
-                  android:supportsRtl="true"
                   android:theme="@android:style/Theme.Material.NoActionBar">
                   <activity
                       android:name=".MainActivity"
-                      android:exported="true"
-                      android:theme="@android:style/Theme.Material.NoActionBar">
+                      android:exported="true">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
@@ -128,25 +126,462 @@ jobs:
                   </activity>
               </application>
           </manifest>
-          """,
+          EOF
 
-              "app/src/main/java/com/adeo/mobile/Theme.kt": """package com.adeo.mobile
+          cat << 'EOF' > app/src/main/java/com/adeo/mobile/MainActivity.kt
+          package com.adeo.mobile
 
-          import androidx.compose.material3.darkColorScheme
+          import android.os.Bundle
+          import androidx.activity.ComponentActivity
+          import androidx.activity.compose.setContent
+          import androidx.compose.foundation.BorderStroke
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.clickable
+          import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.lazy.LazyColumn
+          import androidx.compose.foundation.lazy.grid.GridCells
+          import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+          import androidx.compose.foundation.lazy.grid.items
+          import androidx.compose.foundation.lazy.items
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.material.icons.Icons
+          import androidx.compose.material.icons.automirrored.filled.ArrowBack
+          import androidx.compose.material.icons.automirrored.filled.ArrowForward
+          import androidx.compose.material.icons.filled.*
+          import androidx.compose.material.icons.outlined.Delete
+          import androidx.compose.material.icons.outlined.FavoriteBorder
+          import androidx.compose.material.icons.outlined.Share
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.graphics.Brush
           import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.text.style.TextAlign
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import androidx.navigation.NavController
+          import androidx.navigation.compose.NavHost
+          import androidx.navigation.compose.composable
+          import androidx.navigation.compose.rememberNavController
 
-          val BgDark = Color(0xFF0A0E17)
-          val CardBg = Color(0xFF131A26)
-          val CardBgElevated = Color(0xFF1A2332)
-          val CardBorderColor = Color(0xFF222E42)
-          val NeonBlue = Color(0xFF007DFE)
-          val NeonBlueLight = Color(0xFF00C3FF)
-          val AccentRed = Color(0xFFE52929)
-          val TextWhite = Color(0xFFFFFFFF)
+          val BgDark = Color(0xFF090E17)
+          val CardBg = Color(0xFF131A29)
+          val NeonBlue = Color(0xFF0088FF)
+          val NeonBlueLight = Color(0xFF00C2FF)
+          val AccentRed = Color(0xFFFF2B2B)
           val TextMuted = Color(0xFF8A99B5)
-          val GreenStock = Color(0xFF27AE60)
+          val NeonBorder = BorderStroke(1.5.dp, Brush.linearGradient(listOf(NeonBlue, NeonBlueLight)))
 
           val AdeoColorScheme = darkColorScheme(
               primary = NeonBlue,
               background = BgDark,
-              surface 
+              surface = CardBg,
+              onPrimary = Color.White,
+              onBackground = Color.White,
+              onSurface = Color.White
+          )
+
+          class MainActivity : ComponentActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContent {
+                      MaterialTheme(colorScheme = AdeoColorScheme) {
+                          val navController = rememberNavController()
+                          NavHost(navController = navController, startDestination = "home") {
+                              composable("home") { HomeScreen(navController) }
+                              composable("brands") { BrandsScreen(navController) }
+                              composable("model_selection") { ModelSelectionScreen(navController) }
+                              composable("car_specs") { CarSpecsScreen(navController) }
+                              composable("categories") { CategoriesScreen(navController) }
+                              composable("subcategories") { SubcategoriesScreen(navController) }
+                              composable("part_detail") { PartDetailScreen(navController) }
+                              composable("favorites") { FavoritesScreen(navController) }
+                          }
+                      }
+                  }
+              }
+          }
+
+          @OptIn(ExperimentalMaterial3Api::class)
+          @Composable
+          fun AdeoTopBar(title: String, onBack: () -> Unit, showSearch: Boolean = false) {
+              TopAppBar(
+                  title = { Text(title, fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.Bold) },
+                  navigationIcon = {
+                      IconButton(onClick = onBack) {
+                          Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад", tint = Color.White)
+                      }
+                  },
+                  actions = {
+                      if (showSearch) {
+                          IconButton(onClick = {}) { Icon(Icons.Default.Search, "Поиск", tint = Color.White) }
+                      }
+                  },
+                  colors = TopAppBarDefaults.topAppBarColors(containerColor = BgDark)
+              )
+          }
+
+          @Composable
+          fun HomeScreen(navController: NavController) {
+              Scaffold(bottomBar = { AdeoBottomBar(navController, "home") }) { padding ->
+                  Column(
+                      modifier = Modifier.fillMaxSize().background(BgDark).padding(padding).padding(16.dp),
+                      horizontalAlignment = Alignment.CenterHorizontally
+                  ) {
+                      Spacer(modifier = Modifier.height(10.dp))
+                      Row(verticalAlignment = Alignment.CenterVertically) {
+                          Text("// ", color = AccentRed, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                          Text("ADEO ", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                          Text("Mobile", color = AccentRed, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                      }
+                      Text("Каталог автозапчастей", color = TextMuted, fontSize = 14.sp)
+                      Spacer(modifier = Modifier.height(20.dp))
+                      Card(
+                          modifier = Modifier.fillMaxWidth().height(140.dp),
+                          shape = RoundedCornerShape(16.dp),
+                          colors = CardDefaults.cardColors(containerColor = CardBg)
+                      ) {
+                          Box(
+                              modifier = Modifier.fillMaxSize().background(
+                                  Brush.radialGradient(listOf(NeonBlue.copy(alpha = 0.3f), Color.Transparent))
+                              ), contentAlignment = Alignment.Center
+                          ) {
+                              Icon(Icons.Default.DirectionsCar, null, tint = NeonBlueLight, modifier = Modifier.size(72.dp))
+                          }
+                      }
+                      Spacer(modifier = Modifier.height(20.dp))
+                      val menu = listOf(
+                          Pair("Легковые\nавто", Icons.Default.DirectionsCar),
+                          Pair("Коммерческий\nтранспорт", Icons.Default.LocalShipping),
+                          Pair("Грузовые\nавто", Icons.Default.AirportShuttle),
+                          Pair("Поиск\nпо номеру", Icons.Default.Settings)
+                      )
+                      LazyVerticalGrid(columns = GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                          items(menu) { item ->
+                              Card(
+                                  modifier = Modifier.height(115.dp).clickable {
+                                      if (item.first.contains("Коммерческий")) navController.navigate("brands")
+                                  },
+                                  shape = RoundedCornerShape(16.dp),
+                                  colors = CardDefaults.cardColors(containerColor = CardBg),
+                                  border = if (item.first.contains("Легковые")) NeonBorder else null
+                              ) {
+                                  Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                                      Icon(item.second, null, tint = if (item.first.contains("Легковые")) NeonBlueLight else TextMuted, modifier = Modifier.size(36.dp))
+                                      Spacer(modifier = Modifier.height(8.dp))
+                                      Text(item.first, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                                  }
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun BrandsScreen(navController: NavController) {
+              Scaffold(topBar = { AdeoTopBar("Коммерческий транспорт", { navController.popBackStack() }, true) }) { padding ->
+                  val brands = listOf("Fiat Professional", "Peugeot", "Citroën", "Renault", "Ford", "Mercedes-Benz", "Volkswagen", "IVECO", "GAZ Газель")
+                  LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize().background(BgDark).padding(padding).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                      items(brands) { brand ->
+                          val isFiat = brand.startsWith("Fiat")
+                          Card(
+                              modifier = Modifier.height(110.dp).clickable { if (isFiat) navController.navigate("model_selection") },
+                              shape = RoundedCornerShape(14.dp),
+                              colors = CardDefaults.cardColors(containerColor = CardBg),
+                              border = if (isFiat) NeonBorder else null
+                          ) {
+                              Column(modifier = Modifier.fillMaxSize().padding(6.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                                  Icon(Icons.Default.DirectionsCar, null, tint = if (isFiat) AccentRed else Color.LightGray, modifier = Modifier.size(32.dp))
+                                  Spacer(modifier = Modifier.height(6.dp))
+                                  Text(brand, color = Color.White, fontSize = 11.sp, textAlign = TextAlign.Center)
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun ModelSelectionScreen(navController: NavController) {
+              Scaffold(topBar = { AdeoTopBar("Fiat Professional", { navController.popBackStack() }) }) { padding ->
+                  Column(modifier = Modifier.fillMaxSize().background(BgDark).padding(padding).padding(16.dp)) {
+                      Card(modifier = Modifier.fillMaxWidth().height(150.dp), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = CardBg)) {
+                          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                              Icon(Icons.Default.AirportShuttle, null, tint = NeonBlueLight, modifier = Modifier.size(80.dp))
+                          }
+                      }
+                      Spacer(modifier = Modifier.height(14.dp))
+                      Text("Fiat Ducato", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                      Spacer(modifier = Modifier.height(10.dp))
+                      val models = listOf(Pair("Ducato 244", "(2002–2006)"), Pair("Ducato 250", "(2006–2014)"), Pair("Ducato 290", "(2014–наст. время)"))
+                      models.forEachIndexed { i, (name, years) ->
+                          Card(
+                              modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable { if (i == 0) navController.navigate("car_specs") },
+                              shape = RoundedCornerShape(14.dp),
+                              colors = CardDefaults.cardColors(containerColor = CardBg),
+                              border = if (i == 0) NeonBorder else null
+                          ) {
+                              Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                  Icon(Icons.Default.DirectionsCar, null, tint = NeonBlueLight, modifier = Modifier.size(28.dp))
+                                  Spacer(modifier = Modifier.width(14.dp))
+                                  Column(modifier = Modifier.weight(1f)) {
+                                      Text(name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                      Text(years, color = TextMuted, fontSize = 12.sp)
+                                  }
+                                  Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = TextMuted)
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun CarSpecsScreen(navController: NavController) {
+              Scaffold(topBar = { AdeoTopBar("Fiat Ducato 244", { navController.popBackStack() }) }) { padding ->
+                  Column(modifier = Modifier.fillMaxSize().background(BgDark).padding(padding).padding(16.dp)) {
+                      Text("2.3 JTD", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                      Text("(2002–2006)", color = TextMuted, fontSize = 14.sp)
+                      Spacer(modifier = Modifier.height(14.dp))
+                      Card(modifier = Modifier.fillMaxWidth().height(160.dp), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = CardBg)) {
+                          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                              Icon(Icons.Default.AirportShuttle, null, tint = Color.White, modifier = Modifier.size(90.dp))
+                          }
+                      }
+                      Spacer(modifier = Modifier.height(16.dp))
+                      val specs = listOf("Двигатель: 2.3 JTD", "Мощность: 110 л.с. (81 кВт)", "Топливо: Дизель", "Кузов: Фургон, Микроавтобус")
+                      specs.forEach { text ->
+                          Row(modifier = Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                              Icon(Icons.Default.Check, null, tint = NeonBlueLight, modifier = Modifier.size(18.dp))
+                              Spacer(modifier = Modifier.width(10.dp))
+                              Text(text, color = Color.White, fontSize = 14.sp)
+                          }
+                      }
+                      Spacer(modifier = Modifier.weight(1f))
+                      Button(
+                          onClick = { navController.navigate("categories") },
+                          modifier = Modifier.fillMaxWidth().height(52.dp),
+                          colors = ButtonDefaults.buttonColors(containerColor = NeonBlue),
+                          shape = RoundedCornerShape(12.dp)
+                      ) {
+                          Text("Каталог запчастей →", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun CategoriesScreen(navController: NavController) {
+              Scaffold(topBar = { AdeoTopBar("Каталог запчастей", { navController.popBackStack() }, true) }) { padding ->
+                  val categories = listOf(
+                      Pair("Двигатель", Icons.Default.Engineering), Pair("Трансмиссия", Icons.Default.SettingsSuggest),
+                      Pair("Сцепление", Icons.Default.Album), Pair("Тормозная\nсистема", Icons.Default.RadioButtonChecked),
+                      Pair("Подвеска", Icons.Default.Toll), Pair("Кузов", Icons.Default.DirectionsCar),
+                      Pair("Электрика", Icons.Default.BatteryChargingFull), Pair("Охлаждение", Icons.Default.AcUnit),
+                      Pair("Фильтры", Icons.Default.FilterAlt)
+                  )
+                  LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize().background(BgDark).padding(padding).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                      items(categories) { (name, icon) ->
+                          val isBrake = name.contains("Тормозная")
+                          Card(
+                              modifier = Modifier.height(115.dp).clickable { if (isBrake) navController.navigate("subcategories") },
+                              shape = RoundedCornerShape(14.dp),
+                              colors = CardDefaults.cardColors(containerColor = CardBg)
+                          ) {
+                              Column(modifier = Modifier.fillMaxSize().padding(6.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                                  Icon(icon, null, tint = if (isBrake) AccentRed else NeonBlueLight, modifier = Modifier.size(34.dp))
+                                  Spacer(modifier = Modifier.height(6.dp))
+                                  Text(name, color = Color.White, fontSize = 11.sp, textAlign = TextAlign.Center)
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun SubcategoriesScreen(navController: NavController) {
+              Scaffold(topBar = { AdeoTopBar("Тормозная система", { navController.popBackStack() }, true) }) { padding ->
+                  Column(modifier = Modifier.fillMaxSize().background(BgDark).padding(padding).padding(16.dp)) {
+                      Card(modifier = Modifier.fillMaxWidth().height(130.dp), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = CardBg)) {
+                          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                              Icon(Icons.Default.RadioButtonChecked, null, tint = AccentRed, modifier = Modifier.size(68.dp))
+                          }
+                      }
+                      Spacer(modifier = Modifier.height(14.dp))
+                      val items = listOf("Тормозные диски", "Тормозные колодки", "Суппорты", "Тормозные шланги", "Датчики ABS")
+                      items.forEachIndexed { idx, item ->
+                          Card(
+                              modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { if (idx == 0) navController.navigate("part_detail") },
+                              shape = RoundedCornerShape(12.dp),
+                              colors = CardDefaults.cardColors(containerColor = CardBg)
+                          ) {
+                              Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                  Icon(Icons.Default.Album, null, tint = NeonBlueLight, modifier = Modifier.size(24.dp))
+                                  Spacer(modifier = Modifier.width(14.dp))
+                                  Text(item, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                                  Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = TextMuted)
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+
+          @OptIn(ExperimentalMaterial3Api::class)
+          @Composable
+          fun PartDetailScreen(navController: NavController) {
+              var count by remember { mutableIntStateOf(1) }
+              Scaffold(
+                  topBar = {
+                      TopAppBar(
+                          title = { Text("Тормозные диски", fontSize = 18.sp, color = Color.White) },
+                          navigationIcon = { IconButton(onClick = { navController.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White) } },
+                          actions = {
+                              IconButton(onClick = {}) { Icon(Icons.Outlined.Share, null, tint = Color.White) }
+                              IconButton(onClick = { navController.navigate("favorites") }) { Icon(Icons.Outlined.FavoriteBorder, null, tint = Color.White) }
+                          },
+                          colors = TopAppBarDefaults.topAppBarColors(containerColor = BgDark)
+                      )
+                  }
+              ) { padding ->
+                  Card(
+                      modifier = Modifier.fillMaxSize().padding(padding).padding(12.dp),
+                      shape = RoundedCornerShape(18.dp),
+                      colors = CardDefaults.cardColors(containerColor = Color.White)
+                  ) {
+                      Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                          Box(modifier = Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.Center) {
+                              Icon(Icons.Default.Album, null, tint = Color.DarkGray, modifier = Modifier.size(110.dp))
+                          }
+                          Spacer(modifier = Modifier.height(10.dp))
+                          Text("TRW", color = AccentRed, fontWeight = FontWeight.Black, fontSize = 24.sp)
+                          Text("DF4107", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                          Text("Тормозной диск передний", color = Color.DarkGray, fontSize = 14.sp)
+                          Spacer(modifier = Modifier.height(6.dp))
+                          Text("● На складе", color = Color(0xFF2E7D32), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                          Spacer(modifier = Modifier.height(10.dp))
+                          Text("3 250 ₽", color = Color.Black, fontWeight = FontWeight.Black, fontSize = 26.sp)
+                          Spacer(modifier = Modifier.height(14.dp))
+                          Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                              Row(
+                                  modifier = Modifier.background(Color(0xFFEEEEEE), RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+                                  verticalAlignment = Alignment.CenterVertically
+                              ) {
+                                  IconButton(onClick = { if (count > 1) count-- }) { Text("—", fontSize = 18.sp, color = Color.Black) }
+                                  Text("$count", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.Black, modifier = Modifier.padding(horizontal = 8.dp))
+                                  IconButton(onClick = { count++ }) { Text("+", fontSize = 18.sp, color = Color.Black) }
+                              }
+                              Spacer(modifier = Modifier.width(12.dp))
+                              Button(
+                                  onClick = { navController.navigate("favorites") },
+                                  modifier = Modifier.weight(1f).height(48.dp),
+                                  colors = ButtonDefaults.buttonColors(containerColor = NeonBlue),
+                                  shape = RoundedCornerShape(10.dp)
+                              ) {
+                                  Icon(Icons.Default.ShoppingCart, null)
+                                  Spacer(modifier = Modifier.width(6.dp))
+                                  Text("В корзину", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                              }
+                          }
+                          Spacer(modifier = Modifier.height(16.dp))
+                          Text("Применяемость:", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                          Text("Fiat Ducato 244 (2002–2006)\n2.3 JTD (110 л.с.)", color = Color.Gray, fontSize = 13.sp)
+                      }
+                  }
+              }
+          }
+
+          @OptIn(ExperimentalMaterial3Api::class)
+          @Composable
+          fun FavoritesScreen(navController: NavController) {
+              Scaffold(
+                  topBar = {
+                      TopAppBar(
+                          title = { Text("Избранное", fontSize = 18.sp, color = Color.White) },
+                          navigationIcon = { IconButton(onClick = { navController.popBackStack() }) { Icon(Icons.Default.Menu, null, tint = Color.White) } },
+                          actions = { IconButton(onClick = {}) { Icon(Icons.Outlined.Delete, null, tint = Color.White) } },
+                          colors = TopAppBarDefaults.topAppBarColors(containerColor = BgDark)
+                      )
+                  },
+                  bottomBar = { AdeoBottomBar(navController, "favorites") }
+              ) { padding ->
+                  val favItems = listOf(
+                      Triple("TRW DF4107", "Тормозной диск", "3 250 ₽"),
+                      Triple("MANN-FILTER W 7015", "Масляный фильтр", "820 ₽"),
+                      Triple("Bosch 3 397 118 979", "Щетка стеклоочистителя", "750 ₽")
+                  )
+                  LazyColumn(modifier = Modifier.fillMaxSize().background(BgDark).padding(padding).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                      items(favItems) { (code, name, price) ->
+                          Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = CardBg)) {
+                              Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                  Box(modifier = Modifier.size(50.dp).background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                                      Icon(Icons.Default.Album, null, tint = TextMuted, modifier = Modifier.size(30.dp))
+                                  }
+                                  Spacer(modifier = Modifier.width(12.dp))
+                                  Column(modifier = Modifier.weight(1f)) {
+                                      Text(code, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                      Text(name, color = TextMuted, fontSize = 12.sp)
+                                      Text(price, color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp)
+                                  }
+                                  Icon(Icons.Default.Favorite, null, tint = AccentRed, modifier = Modifier.size(22.dp))
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun AdeoBottomBar(navController: NavController, currentScreen: String) {
+              NavigationBar(containerColor = BgDark) {
+                  NavigationBarItem(
+                      selected = currentScreen == "home",
+                      onClick = { navController.navigate("home") },
+                      icon = { Icon(Icons.Default.Home, null) },
+                      label = { Text("Главная", fontSize = 11.sp) },
+                      colors = NavigationBarItemDefaults.colors(selectedIconColor = NeonBlueLight, selectedTextColor = NeonBlueLight, unselectedIconColor = TextMuted, unselectedTextColor = TextMuted, indicatorColor = Color.Transparent)
+                  )
+                  NavigationBarItem(
+                      selected = false, onClick = {},
+                      icon = { Icon(Icons.Default.Search, null) },
+                      label = { Text("Поиск", fontSize = 11.sp) },
+                      colors = NavigationBarItemDefaults.colors(unselectedIconColor = TextMuted, unselectedTextColor = TextMuted)
+                  )
+                  NavigationBarItem(
+                      selected = currentScreen == "favorites",
+                      onClick = { navController.navigate("favorites") },
+                      icon = { Icon(Icons.Default.Star, null) },
+                      label = { Text("Избранное", fontSize = 11.sp) },
+                      colors = NavigationBarItemDefaults.colors(selectedIconColor = NeonBlueLight, selectedTextColor = NeonBlueLight, unselectedIconColor = TextMuted, unselectedTextColor = TextMuted, indicatorColor = Color.Transparent)
+                  )
+                  NavigationBarItem(
+                      selected = false, onClick = {},
+                      icon = { Icon(Icons.Default.Settings, null) },
+                      label = { Text("Настройки", fontSize = 11.sp) },
+                      colors = NavigationBarItemDefaults.colors(unselectedIconColor = TextMuted, unselectedTextColor = TextMuted)
+                  )
+              }
+          }
+          EOF
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Create Source Code ZIP
+        run: zip -r ADEO_Mobile_Source.zip app gradle.properties build.gradle.kts settings.gradle.kts
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ADEO-Mobile-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload Project ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: ADEO-Mobile-Source-ZIP
+          path: ADEO_Mobile_Source.zip
