@@ -17,7 +17,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
         with:
-          gradle-version: 8.2
+          gradle-version: 8.4
 
       - name: Generate Project Files
         run: |
@@ -25,6 +25,11 @@ jobs:
           import os
 
           files = {
+              "gradle.properties": """org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          """,
+
               "settings.gradle.kts": """pluginManagement {
               repositories {
                   google()
@@ -184,6 +189,7 @@ jobs:
 
               "app/src/main/java/com/adeo/mobile/Screens.kt": r"""package com.adeo.mobile
 
+          import androidx.compose.foundation.BorderStroke
           import androidx.compose.foundation.background
           import androidx.compose.foundation.clickable
           import androidx.compose.foundation.layout.*
@@ -194,8 +200,6 @@ jobs:
           import androidx.compose.foundation.lazy.items
           import androidx.compose.foundation.shape.RoundedCornerShape
           import androidx.compose.material.icons.Icons
-          import androidx.compose.material.icons.automirrored.filled.ArrowBack
-          import androidx.compose.material.icons.automirrored.filled.ArrowForward
           import androidx.compose.material.icons.filled.*
           import androidx.compose.material.icons.outlined.Delete
           import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -207,9 +211,12 @@ jobs:
           import androidx.compose.ui.graphics.Brush
           import androidx.compose.ui.graphics.Color
           import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.text.style.TextAlign
           import androidx.compose.ui.unit.dp
           import androidx.compose.ui.unit.sp
           import androidx.navigation.NavController
+
+          val NeonBorderStroke = BorderStroke(1.5.dp, Brush.linearGradient(listOf(NeonBlue, NeonBlueLight)))
 
           @Composable
           fun HomeScreen(navController: NavController) {
@@ -271,7 +278,7 @@ jobs:
                                       },
                                   shape = RoundedCornerShape(16.dp),
                                   colors = CardDefaults.cardColors(containerColor = CardBg),
-                                  border = if (item.first.contains("Легковые")) CardDefaults.outlinedCardBorder().copy(brush = Brush.linearGradient(listOf(NeonBlue, NeonBlueLight))) else null
+                                  border = if (item.first.contains("Легковые")) NeonBorderStroke else null
                               ) {
                                   Column(
                                       modifier = Modifier.fillMaxSize().padding(12.dp),
@@ -280,7 +287,7 @@ jobs:
                                   ) {
                                       Icon(item.second, null, tint = if (item.first.contains("Легковые")) NeonBlueLight else TextMuted, modifier = Modifier.size(36.dp))
                                       Spacer(modifier = Modifier.height(8.dp))
-                                      Text(item.first, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                      Text(item.first, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                                   }
                               }
                           }
@@ -298,7 +305,7 @@ jobs:
                           title = { Text("Коммерческий транспорт", fontSize = 18.sp, color = Color.White) },
                           navigationIcon = {
                               IconButton(onClick = { navController.popBackStack() }) {
-                                  Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
+                                  Icon(Icons.Default.ArrowBack, null, tint = Color.White)
                               }
                           },
                           actions = { IconButton(onClick = {}) { Icon(Icons.Default.Search, null, tint = Color.White) } },
@@ -321,7 +328,7 @@ jobs:
                                   .clickable { if (isFiat) navController.navigate("model_selection") },
                               shape = RoundedCornerShape(14.dp),
                               colors = CardDefaults.cardColors(containerColor = CardBg),
-                              border = if (isFiat) CardDefaults.outlinedCardBorder().copy(brush = Brush.linearGradient(listOf(NeonBlue, NeonBlueLight))) else null
+                              border = if (isFiat) NeonBorderStroke else null
                           ) {
                               Column(
                                   modifier = Modifier.fillMaxSize().padding(8.dp),
@@ -330,7 +337,7 @@ jobs:
                               ) {
                                   Icon(Icons.Default.DirectionsCar, null, tint = if (isFiat) AccentRed else Color.LightGray, modifier = Modifier.size(34.dp))
                                   Spacer(modifier = Modifier.height(8.dp))
-                                  Text(brand, color = Color.White, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                  Text(brand, color = Color.White, fontSize = 11.sp, textAlign = TextAlign.Center)
                               }
                           }
                       }
@@ -347,7 +354,7 @@ jobs:
                           title = { Text("Fiat Professional", fontSize = 18.sp, color = Color.White) },
                           navigationIcon = {
                               IconButton(onClick = { navController.popBackStack() }) {
-                                  Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
+                                  Icon(Icons.Default.ArrowBack, null, tint = Color.White)
                               }
                           },
                           colors = TopAppBarDefaults.topAppBarColors(containerColor = BgDark)
@@ -383,7 +390,7 @@ jobs:
                                   .clickable { if (index == 0) navController.navigate("car_specs") },
                               shape = RoundedCornerShape(14.dp),
                               colors = CardDefaults.cardColors(containerColor = CardBg),
-                              border = if (index == 0) CardDefaults.outlinedCardBorder().copy(brush = Brush.linearGradient(listOf(NeonBlue, NeonBlueLight))) else null
+                              border = if (index == 0) NeonBorderStroke else null
                           ) {
                               Row(
                                   modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -395,7 +402,7 @@ jobs:
                                       Text(name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                       Text(years, color = TextMuted, fontSize = 12.sp)
                                   }
-                                  Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = TextMuted)
+                                  Icon(Icons.Default.ArrowForward, null, tint = TextMuted)
                               }
                           }
                       }
@@ -412,7 +419,7 @@ jobs:
                           title = { Text("Fiat Ducato 244", fontSize = 18.sp, color = Color.White) },
                           navigationIcon = {
                               IconButton(onClick = { navController.popBackStack() }) {
-                                  Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
+                                  Icon(Icons.Default.ArrowBack, null, tint = Color.White)
                               }
                           },
                           colors = TopAppBarDefaults.topAppBarColors(containerColor = BgDark)
@@ -476,7 +483,7 @@ jobs:
                           title = { Text("Каталог запчастей", fontSize = 18.sp, color = Color.White) },
                           navigationIcon = {
                               IconButton(onClick = { navController.popBackStack() }) {
-                                  Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
+                                  Icon(Icons.Default.ArrowBack, null, tint = Color.White)
                               }
                           },
                           actions = { IconButton(onClick = {}) { Icon(Icons.Default.Search, null, tint = Color.White) } },
@@ -518,7 +525,7 @@ jobs:
                               ) {
                                   Icon(icon, null, tint = if (isBrake) AccentRed else NeonBlueLight, modifier = Modifier.size(36.dp))
                                   Spacer(modifier = Modifier.height(6.dp))
-                                  Text(name, color = Color.White, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                  Text(name, color = Color.White, fontSize = 11.sp, textAlign = TextAlign.Center)
                               }
                           }
                       }
@@ -535,7 +542,7 @@ jobs:
                           title = { Text("Тормозная система", fontSize = 18.sp, color = Color.White) },
                           navigationIcon = {
                               IconButton(onClick = { navController.popBackStack() }) {
-                                  Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
+                                  Icon(Icons.Default.ArrowBack, null, tint = Color.White)
                               }
                           },
                           actions = { IconButton(onClick = {}) { Icon(Icons.Default.Search, null, tint = Color.White) } },
@@ -572,7 +579,7 @@ jobs:
                                   Icon(Icons.Default.Album, null, tint = NeonBlueLight, modifier = Modifier.size(24.dp))
                                   Spacer(modifier = Modifier.width(14.dp))
                                   Text(item, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                                  Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = TextMuted)
+                                  Icon(Icons.Default.ArrowForward, null, tint = TextMuted)
                               }
                           }
                       }
@@ -583,7 +590,7 @@ jobs:
           @OptIn(ExperimentalMaterial3Api::class)
           @Composable
           fun PartDetailScreen(navController: NavController) {
-              var count by remember { mutableIntStateOf(1) }
+              var count by remember { mutableStateOf(1) }
 
               Scaffold(
                   topBar = {
@@ -591,7 +598,7 @@ jobs:
                           title = { Text("Тормозные диски", fontSize = 18.sp, color = Color.White) },
                           navigationIcon = {
                               IconButton(onClick = { navController.popBackStack() }) {
-                                  Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
+                                  Icon(Icons.Default.ArrowBack, null, tint = Color.White)
                               }
                           },
                           actions = {
@@ -713,7 +720,7 @@ jobs:
                                       Text(name, color = TextMuted, fontSize = 12.sp)
                                       Text(price, color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp)
                                   }
-                                  Icon(Icons.Filled.Favorite, null, tint = AccentRed, modifier = Modifier.size(22.dp))
+                                  Icon(Icons.Default.Favorite, null, tint = AccentRed, modifier = Modifier.size(22.dp))
                               }
                           }
                       }
@@ -761,14 +768,14 @@ jobs:
               os.makedirs(os.path.dirname(path) if os.path.dirname(path) else ".", exist_ok=True)
               with open(path, "w", encoding="utf-8") as f:
                   f.write(content.strip())
-          print("Files successfully generated.")
+          print("Files generated.")
           EOF
 
       - name: Build Debug APK
-        run: gradle assembleDebug --stacktrace
+        run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Create Source Code ZIP
-        run: zip -r ADEO_Mobile_Source.zip app build.gradle.kts settings.gradle.kts
+        run: zip -r ADEO_Mobile_Source.zip app gradle.properties build.gradle.kts settings.gradle.kts
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
