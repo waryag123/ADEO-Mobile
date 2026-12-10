@@ -18,14 +18,9 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
-
-      - name: Prepare Android Project
+      - name: Setup Project Structure
         run: |
-          mkdir -p gradle
-          mkdir -p app/src/main/res/values
-          mkdir -p app/src/main/java/com/adeo/mobile
+          mkdir -p gradle app/src/main/java/com/adeo/mobile
 
           cat << 'EOF' > gradle.properties
           org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m
@@ -143,7 +138,7 @@ jobs:
           val GreenOk = Color(0xFF00D26A)
 
           data class Gen(val name: String, val years: String, val motor: String, val power: String)
-          data class Brand(val id: String, val name: String, val badge: String, val badgeColor: Color, val models: String, val full: String, val gens: List<Gen>)
+          data class Brand(val id: String, val name: String, val tag: String, val tagColor: Color, val sub: String, val full: String, val gens: List<Gen>)
 
           sealed class Screen {
               object Main : Screen()
@@ -155,58 +150,49 @@ jobs:
           }
 
           val Catalog = listOf(
-              Brand("mercedes", "Mercedes", "MB", Color(0xFF00BFFF), "Sprinter / Vito", "Mercedes-Benz Vans", listOf(
+              Brand("mb", "Mercedes-Benz", "MB", Color(0xFF00BFFF), "Sprinter / Vito", "Mercedes-Benz Vans", listOf(
                   Gen("Sprinter W906", "2006–2018", "2.1 CDI OM651", "163 л.с."),
-                  Gen("Sprinter W907 / W910", "2018–н.в.", "2.0 CDI OM654", "170 л.с."),
-                  Gen("Sprinter W901-W905", "1995–2006", "2.2 CDI OM611", "129 л.с."),
-                  Gen("Vito W447", "2014–н.в.", "2.1 CDI OM651", "136 л.с."),
-                  Gen("Vito W639", "2003–2014", "2.2 CDI OM646", "116 л.с.")
+                  Gen("Sprinter W907", "2018–н.в.", "2.0 CDI OM654", "170 л.с."),
+                  Gen("Vito W447", "2014–н.в.", "2.1 CDI OM651", "136 л.с.")
               )),
               Brand("gaz", "ГАЗ", "ГАЗ", Color(0xFF00E5FF), "Next / NN / Бизнес", "ГАЗ Коммерческий", listOf(
-                  Gen("ГАЗель Next", "2013–н.в.", "Cummins ISF 2.8 / Evotech", "150 л.с."),
-                  Gen("ГАЗель NN", "2021–н.в.", "Cummins ISF 2.8 6МКПП", "149 л.с."),
-                  Gen("ГАЗель Бизнес", "2010–н.в.", "УМЗ-4216 / Evotech 2.7", "107 л.с."),
-                  Gen("Соболь 4х4", "2010–н.в.", "Cummins 2.8 / Evotech", "120 л.с.")
+                  Gen("ГАЗель Next", "2013–н.в.", "Cummins ISF 2.8", "150 л.с."),
+                  Gen("ГАЗель NN", "2021–н.в.", "Cummins 2.8 6МКПП", "149 л.с."),
+                  Gen("ГАЗель Бизнес", "2010–н.в.", "УМЗ-4216 / Evotech", "107 л.с.")
               )),
               Brand("fiat", "FIAT", "FIAT", Color(0xFFFF334B), "Ducato / Doblo", "FIAT Professional", listOf(
                   Gen("Ducato 244 (Елабуга)", "2002–2011", "2.3 JTD F1AE", "110 л.с."),
-                  Gen("Ducato 250", "2006–2014", "2.3 Multijet", "120 л.с."),
-                  Gen("Ducato 290", "2014–н.в.", "2.3 Multijet II", "130 л.с."),
-                  Gen("Doblo Cargo II", "2010–2022", "1.3 MultiJet", "95 л.с.")
+                  Gen("Ducato 250 / 290", "2006–н.в.", "2.3 Multijet", "130 л.с.")
               )),
               Brand("ford", "Ford", "FORD", Color(0xFF2979FF), "Transit / Custom", "Ford Commercial", listOf(
                   Gen("Transit Custom", "2012–2023", "2.0 EcoBlue", "130 л.с."),
-                  Gen("Transit V363", "2014–н.в.", "2.2 TDCi Duratorq", "125 л.с."),
-                  Gen("Transit V347/V348", "2006–2014", "2.2 TDCi", "115 л.с.")
+                  Gen("Transit V363", "2014–н.в.", "2.2 TDCi", "125 л.с.")
               )),
-              Brand("volkswagen", "VW", "VW", Color(0xFF00B0FF), "Transporter / Crafter", "Volkswagen Nutzfahrzeuge", listOf(
+              Brand("vw", "Volkswagen", "VW", Color(0xFF00B0FF), "Transporter / Crafter", "Volkswagen Nutzfahrzeuge", listOf(
                   Gen("Transporter T6 / T6.1", "2015–2023", "2.0 TDI EA288", "140 л.с."),
-                  Gen("Transporter T5", "2003–2015", "1.9 TDI / 2.0 TDI", "102 л.с."),
                   Gen("Crafter II", "2016–н.в.", "2.0 TDI EA288", "140 л.с.")
               )),
-              Brand("iveco", "IVECO", "IVECO", Color(0xFF3D5AFE), "Daily Commercial", "IVECO Daily", listOf(
+              Brand("iveco", "IVECO", "IVECO", Color(0xFF3D5AFE), "Daily", "IVECO Daily", listOf(
                   Gen("Daily VI", "2014–н.в.", "3.0 HPI F1C", "146 л.с."),
-                  Gen("Daily V", "2011–2014", "2.3 HPI F1A", "126 л.с.")
+                  Gen("Daily V", "2011–2014", "2.3 HPI", "126 л.с.")
               )),
-              Brand("peugeot", "Peugeot", "PEUG", Color(0xFF0091EA), "Boxer / Partner", "Peugeot Commercial", listOf(
+              Brand("peug", "Peugeot", "PEUG", Color(0xFF0091EA), "Boxer / Partner", "Peugeot Commercial", listOf(
                   Gen("Boxer III Рестайлинг", "2014–н.в.", "2.2 HDi", "130 л.с."),
-                  Gen("Boxer III", "2006–2014", "2.2 HDi", "120 л.с."),
-                  Gen("Partner Tepee", "2008–2018", "1.6 HDi", "90 л.с.")
+                  Gen("Boxer III", "2006–2014", "2.2 HDi", "120 л.с.")
               )),
-              Brand("citroen", "Citroën", "CITR", Color(0xFFFF5252), "Jumper / Berlingo", "Citroën Commercial", listOf(
+              Brand("citr", "Citroën", "CITR", Color(0xFFFF5252), "Jumper / Berlingo", "Citroën Commercial", listOf(
                   Gen("Jumper III", "2014–н.в.", "2.2 HDi", "130 л.с."),
-                  Gen("Jumper II", "2006–2014", "2.2 HDi", "120 л.с."),
                   Gen("Berlingo II", "2008–2018", "1.6 HDi", "92 л.с.")
               )),
-              Brand("renault", "Renault", "REN", Color(0xFFFFD600), "Master / Trafic", "Renault Pro+", listOf(
+              Brand("ren", "Renault", "REN", Color(0xFFFFD600), "Master / Trafic", "Renault Pro+", listOf(
                   Gen("Master III", "2010–н.в.", "2.3 dCi M9T", "125 л.с."),
                   Gen("Trafic III", "2014–н.в.", "1.6 dCi", "120 л.с.")
               )),
-              Brand("toyota", "Toyota", "TOY", Color(0xFFFF1744), "Hiace / Hilux", "Toyota Commercial", listOf(
+              Brand("toy", "Toyota", "TOY", Color(0xFFFF1744), "Hiace / Hilux", "Toyota Commercial", listOf(
                   Gen("Hiace H300", "2019–н.в.", "2.8 D-4D 1GD", "150 л.с."),
                   Gen("Hiace H200", "2004–2019", "2.5 D-4D 2KD", "102 л.с.")
               )),
-              Brand("hyundai", "Hyundai", "HYUN", Color(0xFF00B0FF), "Starex / Porter", "Hyundai Commercial", listOf(
+              Brand("hyun", "Hyundai", "HYUN", Color(0xFF00B0FF), "Starex / Porter", "Hyundai Commercial", listOf(
                   Gen("H-1 Grand Starex", "2007–2021", "2.5 CRDi D4CB", "170 л.с."),
                   Gen("Porter II", "2004–н.в.", "2.5 CRDi", "126 л.с.")
               )),
@@ -326,12 +312,12 @@ jobs:
                                           .fillMaxWidth()
                                           .weight(1f)
                                           .background(Color(0xFF101C30), RoundedCornerShape(8.dp))
-                                          .border(1.dp, brand.badgeColor.copy(alpha = 0.5f), RoundedCornerShape(8.dp)),
+                                          .border(1.dp, brand.tagColor.copy(alpha = 0.5f), RoundedCornerShape(8.dp)),
                                       contentAlignment = Alignment.Center
                                   ) {
                                       Text(
-                                          text = brand.badge,
-                                          color = brand.badgeColor,
+                                          text = brand.tag,
+                                          color = brand.tagColor,
                                           fontWeight = FontWeight.Black,
                                           fontSize = 18.sp
                                       )
@@ -345,7 +331,7 @@ jobs:
                                       maxLines = 1
                                   )
                                   Text(
-                                      text = brand.models,
+                                      text = brand.sub,
                                       color = TextMuted,
                                       fontSize = 9.sp,
                                       maxLines = 1,
@@ -370,4 +356,163 @@ jobs:
                               modifier = Modifier.fillMaxWidth(),
                               shape = RoundedCornerShape(10.dp),
                               colors = CardDefaults.cardColors(CardBg),
-                              
+                              border = BorderStroke(1.dp, CardBorder)
+                          ) {
+                              Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                  Column(Modifier.weight(1f)) {
+                                      Text(gen.name, color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                      Spacer(Modifier.height(2.dp))
+                                      Text("Годы: ${gen.years}", color = NeonBlueLight, fontSize = 13.sp)
+                                      Text("${gen.motor} • ${gen.power}", color = TextMuted, fontSize = 12.sp)
+                                  }
+                                  Icon(Icons.Default.ArrowForward, contentDescription = null, tint = NeonBlueLight)
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun SpecsScreen(b: Brand, g: Gen, onBack: () -> Unit, onOpen: () -> Unit) {
+              Column(Modifier.fillMaxSize()) {
+                  TopBar("${b.name} ${g.name}", onBack)
+                  Column(Modifier.weight(1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                      Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(CardBg), border = BorderStroke(1.dp, NeonBlue.copy(alpha = 0.5f))) {
+                          Column(Modifier.padding(16.dp)) {
+                              Text("Паспорт автомобиля", color = NeonBlueLight, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                              Spacer(Modifier.height(8.dp))
+                              SpecRow("Марка:", b.full)
+                              SpecRow("Поколение:", g.name)
+                              SpecRow("Годы выпуска:", g.years)
+                              SpecRow("Двигатель:", g.motor)
+                              SpecRow("Мощность:", g.power)
+                          }
+                      }
+                  }
+                  Button(onClick = onOpen, Modifier.fillMaxWidth().padding(16.dp).height(50.dp), shape = RoundedCornerShape(8.dp), colors = ButtonDefaults.buttonColors(NeonBlue)) {
+                      Text("Открыть каталог запчастей", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                  }
+              }
+          }
+
+          @Composable
+          fun SpecRow(label: String, value: String) {
+              Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                  Text(label, color = TextMuted, fontSize = 13.sp)
+                  Text(value, color = TextWhite, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+              }
+          }
+
+          @Composable
+          fun CatsScreen(b: Brand, g: Gen, onBack: () -> Unit, onSelect: (String) -> Unit) {
+              val list = listOf("Двигатель", "Трансмиссия", "Сцепление", "Тормозная система", "Подвеска", "Кузовные детали", "Электрика", "Охлаждение", "Фильтры ТО")
+              Column(Modifier.fillMaxSize()) {
+                  TopBar("Каталог: ${b.name} ${g.name}", onBack)
+                  LazyVerticalGrid(
+                      columns = GridCells.Fixed(2),
+                      modifier = Modifier.fillMaxSize().padding(8.dp),
+                      verticalArrangement = Arrangement.spacedBy(8.dp),
+                      horizontalArrangement = Arrangement.spacedBy(8.dp)
+                  ) {
+                      items(list) { cat ->
+                          Card(
+                              onClick = { onSelect(cat) },
+                              modifier = Modifier.fillMaxWidth().height(80.dp),
+                              shape = RoundedCornerShape(10.dp),
+                              colors = CardDefaults.cardColors(CardBg),
+                              border = BorderStroke(1.dp, CardBorder)
+                          ) {
+                              Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.CenterStart) {
+                                  Text(cat, color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun SubsScreen(b: Brand, g: Gen, c: String, onBack: () -> Unit, onSelect: (String) -> Unit) {
+              val list = listOf("Тормозные диски", "Тормозные колодки", "Суппорты", "Шланги тормозные", "Датчики ABS")
+              Column(Modifier.fillMaxSize()) {
+                  TopBar(c, onBack)
+                  LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                      items(list) { item ->
+                          Card(
+                              onClick = { onSelect(item) },
+                              modifier = Modifier.fillMaxWidth(),
+                              shape = RoundedCornerShape(10.dp),
+                              colors = CardDefaults.cardColors(CardBg),
+                              border = BorderStroke(1.dp, CardBorder)
+                          ) {
+                              Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                  Text(item, color = TextWhite, fontSize = 15.sp)
+                                  Icon(Icons.Default.ArrowForward, contentDescription = null, tint = NeonBlueLight)
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun DetailScreen(b: Brand, g: Gen, part: String, onBack: () -> Unit, onAdd: () -> Unit) {
+              var count by remember { mutableStateOf(1) }
+              Column(Modifier.fillMaxSize()) {
+                  TopBar("Карточка товара", onBack)
+                  Column(Modifier.weight(1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                      Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(CardBg), border = BorderStroke(1.dp, CardBorder)) {
+                          Column(Modifier.padding(16.dp)) {
+                              Text("Артикул: TRW DF4107", color = NeonBlueLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                              Spacer(Modifier.height(4.dp))
+                              Text("Тормозной диск передний вентилируемый TRW", color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                              Text("Производитель: TRW Automotive (Германия)", color = TextMuted, fontSize = 12.sp)
+                              Spacer(Modifier.height(12.dp))
+                              Text("4 820 ₽", color = TextWhite, fontWeight = FontWeight.Black, fontSize = 24.sp)
+                              Spacer(Modifier.height(10.dp))
+                              Box(Modifier.fillMaxWidth().background(Color(0xFF0F2618), RoundedCornerShape(6.dp)).padding(10.dp)) {
+                                  Row(verticalAlignment = Alignment.CenterVertically) {
+                                      Icon(Icons.Default.Check, contentDescription = null, tint = GreenOk)
+                                      Spacer(Modifier.width(8.dp))
+                                      Text("Совместимо с ${b.name} ${g.name} (${g.motor})", color = GreenOk, fontSize = 12.sp)
+                                  }
+                              }
+                          }
+                      }
+                  }
+                  Row(Modifier.fillMaxWidth().background(HeaderBg).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                      Row(Modifier.background(CardBg, RoundedCornerShape(8.dp)).border(1.dp, CardBorder, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                          IconButton(onClick = { if (count > 1) count-- }) { Icon(Icons.Default.Remove, contentDescription = null, tint = TextWhite) }
+                          Text("$count", color = TextWhite, fontWeight = FontWeight.Bold)
+                          IconButton(onClick = { count++ }) { Icon(Icons.Default.Add, contentDescription = null, tint = TextWhite) }
+                      }
+                      Button(onClick = onAdd, Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(8.dp), colors = ButtonDefaults.buttonColors(NeonBlue)) {
+                          Icon(Icons.Default.ShoppingCart, contentDescription = null)
+                          Spacer(Modifier.width(6.dp))
+                          Text("В корзину", fontWeight = FontWeight.Bold)
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun TopBar(title: String, onBack: () -> Unit) {
+              Row(Modifier.fillMaxWidth().background(HeaderBg).padding(8.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                  IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = null, tint = NeonBlueLight) }
+                  Text(title, color = TextWhite, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+              }
+          }
+          EOF
+
+      - name: Compile and Export APK
+        run: |
+          gradle wrapper --gradle-version 8.5
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: adeo-mobile-app
+          path: app/build/outputs/apk/debug/*.apk
