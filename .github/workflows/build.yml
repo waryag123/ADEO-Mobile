@@ -9,23 +9,26 @@ jobs:
     run: |
       echo "=== ANALYZING adeo-client.apk ===" > api_report.txt
       if [ -f adeo-client.apk ]; then
-        echo "Found adeo-client.apk, extracting endpoints..." >> api_report.txt
+        echo "adeo-client.apk найден!" >> api_report.txt
         sudo apt-get update -qq && sudo apt-get install -y -qq unzip > /dev/null
-        strings adeo-client.apk | grep -aEo "https?://[^\"' ]{6,120}" | sort -u > /tmp/urls.txt || true
-        strings adeo-client.apk | grep -aEi "api/|v1/|v2/|token|bearer|adeo" | grep -v "http" | sort -u | head -n 150 > /tmp/apis.txt || true
-        echo "--- FOUND URLS ---" >> api_report.txt; cat /tmp/urls.txt >> api_report.txt
-        echo "--- FOUND ENDPOINTS & KEYS ---" >> api_report.txt; cat /tmp/apis.txt >> api_report.txt
-        echo "--- MANIFEST STRINGS ---" >> api_report.txt; unzip -p adeo-client.apk AndroidManifest.xml | strings | grep -aEi "http|scheme|host" >> api_report.txt || true
+        echo "--- ВСЕ ССЫЛКИ И СЕРВЕРА (URL) ---" >> api_report.txt
+        strings adeo-client.apk | grep -aEo "https?://[^\"' ]{6,120}" | sort -u >> api_report.txt || true
+        echo "--- API ЭНДПОИНТЫ И ТОКЕНЫ ---" >> api_report.txt
+        strings adeo-client.apk | grep -aEi "api/|v1/|v2/|token|bearer|adeo" | grep -v "http" | sort -u | head -n 120 >> api_report.txt || true
       else
-        echo "adeo-client.apk not found in repo root" >> api_report.txt
+        echo "Файл adeo-client.apk не найден в корне репозитория" >> api_report.txt
       fi
       cat api_report.txt
   - uses: actions/setup-java@v4
     with: {distribution: temurin, java-version: '17'}
-  - name: Setup & Build APK
+  - name: Setup Android SDK & Build APK
     run: |
+      yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses 2>/dev/null || yes | sdkmanager --licenses 2>/dev/null || true
+      $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 || true
+
       mkdir -p app/src/main/java/com/adeo/mobile app/src/main/res/drawable
-      cat > settings.gradle.kts <<'GS'
+
+      cat > settings.gradle <<'GS'
       pluginManagement {
           repositories {
               google()
@@ -39,53 +42,61 @@ jobs:
               mavenCentral()
           }
       }
-      include(":app")
+      rootProject.name = "ADEO Mobile"
+      include ':app'
       GS
-      cat > build.gradle.kts <<'GB'
+
+      cat > build.gradle <<'GB'
       plugins {
-          id("com.android.application") version "8.2.2" apply false
-          id("org.jetbrains.kotlin.android") version "1.9.22" apply false
+          id 'com.android.application' version '8.2.2' apply false
+          id 'org.jetbrains.kotlin.android' version '1.9.22' apply false
       }
       GB
-      cat > app/build.gradle.kts <<'AB'
+
+      cat > app/build.gradle <<'AB'
       plugins {
-          id("com.android.application")
-          id("org.jetbrains.kotlin.android")
+          id 'com.android.application'
+          id 'org.jetbrains.kotlin.android'
       }
       android {
-          namespace = "com.adeo.mobile"
-          compileSdk = 34
+          namespace 'com.adeo.mobile'
+          compileSdk 34
           defaultConfig {
-              applicationId = "com.adeo.mobile"
-              minSdk = 24
-              targetSdk = 34
-              versionCode = 1
-              versionName = "1.0"
+              applicationId 'com.adeo.mobile'
+              minSdk 24
+              targetSdk 34
+              versionCode 1
+              versionName '1.0'
           }
           buildTypes {
-              release { isMinifyEnabled = false }
-              debug { isMinifyEnabled = false }
+              release { isMinifyEnabled false }
+              debug { isMinifyEnabled false }
           }
           compileOptions {
-              sourceCompatibility = JavaVersion.VERSION_17
-              targetCompatibility = JavaVersion.VERSION_17
+              sourceCompatibility JavaVersion.VERSION_17
+              targetCompatibility JavaVersion.VERSION_17
           }
-          kotlinOptions { jvmTarget = "17" }
-          buildFeatures { compose = true }
-          composeOptions { kotlinCompilerExtensionVersion = "1.5.8" }
+          kotlinOptions {
+              jvmTarget = '17'
+              freeCompilerArgs += ['-opt-in=androidx.compose.material3.ExperimentalMaterial3Api']
+          }
+          buildFeatures { compose true }
+          composeOptions { kotlinCompilerExtensionVersion '1.5.8' }
       }
       dependencies {
-          val c = "1.6.2"
-          implementation("androidx.core:core-ktx:1.12.0")
-          implementation("androidx.activity:activity-compose:1.8.2")
-          implementation("androidx.compose.ui:ui:$c")
-          implementation("androidx.compose.material3:material3:1.1.2")
-          implementation("androidx.navigation:navigation-compose:2.7.6")
+          implementation 'androidx.core:core-ktx:1.12.0'
+          implementation 'androidx.activity:activity-compose:1.8.2'
+          implementation platform('androidx.compose:compose-bom:2024.02.01')
+          implementation 'androidx.compose.ui:ui'
+          implementation 'androidx.compose.ui:ui-graphics'
+          implementation 'androidx.compose.material3:material3'
+          implementation 'androidx.navigation:navigation-compose:2.7.7'
       }
       AB
+
       cat > app/src/main/AndroidManifest.xml <<'AM'
       <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-          <application android:label="ADEO Mobile" android:theme="@android:style/Theme.NoTitleBar">
+          <application android:label="ADEO Mobile" android:theme="@android:style/Theme.Material.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true">
                   <intent-filter>
                       <action android:name="android.intent.action.MAIN"/>
@@ -95,31 +106,36 @@ jobs:
           </application>
       </manifest>
       AM
+
       python3 -c "
-      import os,glob
+      import os, glob
       from PIL import Image
       try:
-        f=glob.glob('03_models.png')+glob.glob('*.png')+glob.glob('*.jpg')
-        for p in f:
+        for p in glob.glob('03_models.png') + glob.glob('*.png') + glob.glob('*.jpg'):
           if '03' in p or 'models' in p:
-            im=Image.open(p);w,h=im.size; im.crop((0,int(h*0.08),w,int(h*0.53))).save('app/src/main/res/drawable/home_banner.png'); break
-        g=glob.glob('09_gaz.png')+glob.glob('*gaz*.png')
+            im = Image.open(p); w, h = im.size
+            im.crop((0, int(h * 0.08), w, int(h * 0.53))).save('app/src/main/res/drawable/home_banner.png')
+            break
+        g = glob.glob('09_gaz.png') + glob.glob('*gaz*.png')
         if g:
-          p=g[0]; im=Image.open(p); w,h=im.size
-          xs=[(0.008,0.246),(0.254,0.495),(0.505,0.744),(0.752,0.992)]
-          ys=[(0.134,0.380),(0.392,0.636),(0.648,0.886)]
-          names=['brand_fiat','brand_peugeot','brand_citroen','brand_renault','brand_ford','brand_mercedes','brand_volkswagen','brand_iveco','brand_gaz','brand_toyota','brand_hyundai','brand_kia']
-          k=0
+          im = Image.open(g[0]); w, h = im.size
+          xs = [(0.008, 0.246), (0.254, 0.495), (0.505, 0.744), (0.752, 0.992)]
+          ys = [(0.134, 0.380), (0.392, 0.636), (0.648, 0.886)]
+          names = ['brand_fiat', 'brand_peugeot', 'brand_citroen', 'brand_renault',
+                   'brand_ford', 'brand_mercedes', 'brand_volkswagen', 'brand_iveco',
+                   'brand_gaz', 'brand_toyota', 'brand_hyundai', 'brand_kia']
+          k = 0
           for r in range(3):
             for c in range(4):
-              if k<12:
-                x1,x2=int(w*xs[c][0]),int(w*xs[c][1]); y1,y2=int(h*ys[r][0]),int(h*ys[r][1])
-                im.crop((x1,y1,x2,y2)).save(f'app/src/main/res/drawable/{names[k]}.png')
-                k+=1
-      except Exception as e: print(e)
+              if k < 12:
+                x1, x2 = int(w * xs[c][0]), int(w * xs[c][1]); y1, y2 = int(h * ys[r][0]), int(h * ys[r][1])
+                im.crop((x1, y1, x2, y2)).save(f'app/src/main/res/drawable/{names[k]}.png')
+                k += 1
+      except Exception as e:
+        print(e)
       " || true
+
       cat > app/src/main/java/com/adeo/mobile/MainActivity.kt <<'KT'
-      @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
       package com.adeo.mobile
       import android.os.Bundle
       import androidx.activity.ComponentActivity
@@ -130,131 +146,208 @@ jobs:
       import androidx.compose.foundation.shape.RoundedCornerShape
       import androidx.compose.material3.*
       import androidx.compose.runtime.*
-      import androidx.compose.ui.*
+      import androidx.compose.ui.Alignment
+      import androidx.compose.ui.Modifier
       import androidx.compose.ui.graphics.Color
       import androidx.compose.ui.layout.ContentScale
+      import androidx.compose.ui.platform.LocalContext
       import androidx.compose.ui.res.painterResource
       import androidx.compose.ui.text.font.FontWeight
-      import androidx.compose.ui.unit.*
+      import androidx.compose.ui.unit.dp
+      import androidx.compose.ui.unit.sp
       import androidx.navigation.NavType
       import androidx.navigation.compose.*
       import androidx.navigation.navArgument
-      val BgDark=Color(0xFF030812); val HeaderBg=Color(0xFF071120); val CardBg=Color(0xFF0C1628); val CardBorder=Color(0xFF1E3252); val NeonBlue=Color(0xFF0077FF); val NeonLight=Color(0xFF00BFFF); val Red=Color(0xFFFF2222)
-      class MainActivity:ComponentActivity(){ override fun onCreate(b:Bundle?){ super.onCreate(b); setContent{ MaterialTheme{ App() } } } }
-      @Composable fun App(){
-        val nav=rememberNavController()
-        Scaffold(containerColor=BgDark, bottomBar={ BottomBar(nav) }){ pad->
-          Box(Modifier.padding(pad)){
-            NavHost(navController=nav, startDestination="home"){
-              composable("home"){ Home(nav) }
-              composable("catalog"){ Catalog(nav) }
-              composable("gens/{brand}", arguments=listOf(navArgument("brand"){type=NavType.StringType})){ Gens(nav,it.arguments?.getString("brand")!!) }
-              composable("specs/{brand}/{gen}", arguments=listOf(navArgument("brand"){type=NavType.StringType}, navArgument("gen"){type=NavType.StringType})){ Specs(nav,it.arguments?.getString("brand")!!,it.arguments?.getString("gen")!!) }
-              composable("cats/{brand}/{gen}"){ Cats(nav) }
-              composable("subs"){ Subs(nav) }
-              composable("detail"){ Detail(nav) }
-            }
+
+      val BgDark = Color(0xFF030812); val HeaderBg = Color(0xFF071120); val CardBg = Color(0xFF0C1628)
+      val CardBorder = Color(0xFF1E3252); val NeonBlue = Color(0xFF0077FF); val NeonLight = Color(0xFF00BFFF); val Red = Color(0xFFFF2222)
+
+      class MainActivity : ComponentActivity() {
+          override fun onCreate(b: Bundle?) {
+              super.onCreate(b)
+              setContent { MaterialTheme { App() } }
           }
-        }
       }
-      @Composable fun BottomBar(nav: androidx.navigation.NavController){
-        NavigationBar(containerColor=HeaderBg){ listOf("Главная" to "home","Мой авто" to "home","Избранное" to "home","Корзина" to "home","Каталог" to "catalog","Настройки" to "home").forEach{ (t,r)-> NavigationBarItem(selected=false,onClick={nav.navigate(r)}, icon={}, label={Text(t,fontSize=9.sp,maxLines=1)}) } }
-      }
-      @Composable fun Header(){ Column(Modifier.fillMaxWidth().background(HeaderBg).padding(12.dp)){ Text("/// ADEO Mobile",color=NeonLight,fontWeight=FontWeight.Black); Text("Каталог автозапчастей",color=Color.White.copy(0.7f),fontSize=11.sp) } }
-      @Composable fun Home(nav: androidx.navigation.NavHostController){
-        Column(Modifier.fillMaxSize().background(BgDark).verticalScroll(rememberScrollState())){
-          Header()
-          val bid=try{ Class.forName("com.adeo.mobile.R\$drawable").getField("home_banner").getInt(null)}catch(e:Exception){0}
-          Box(Modifier.fillMaxWidth().height(170.dp).padding(12.dp).background(CardBg,RoundedCornerShape(16.dp)).border(1.dp,CardBorder,RoundedCornerShape(16.dp))){
-            if(bid!=0) Image(painterResource(bid),"",Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-            else Box(Modifier.fillMaxSize().background(NeonBlue.copy(0.2f)),contentAlignment=Alignment.Center){ Text("3 FIAT DUCATO",color=Color.White,fontWeight=FontWeight.Bold) }
-          }
-          Grid2x2(nav); Spacer(Modifier.height(12.dp))
-        }
-      }
-      @Composable fun Grid2x2(nav: androidx.navigation.NavHostController){
-        Column(Modifier.padding(horizontal=12.dp), verticalArrangement=Arrangement.spacedBy(10.dp)){
-          Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){ Tile("Легковые\nавто",Modifier.weight(1f),false,{}) ; Tile("Коммерческий\nтранспорт",Modifier.weight(1f),true,{nav.navigate("catalog")}) }
-          Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){ Tile("Грузовые\nавто",Modifier.weight(1f),false,{}) ; Tile("Поиск\nпо номеру",Modifier.weight(1f),false,{}) }
-        }
-      }
-      @Composable fun Tile(t:String,m:Modifier,active:Boolean,onClick:()->Unit){
-        Card(onClick=onClick, modifier=m.height(92.dp), shape=RoundedCornerShape(14.dp), colors=CardDefaults.cardColors(containerColor=CardBg), border=BorderStroke(if(active) 2.dp else 1.dp, if(active) NeonBlue else CardBorder)){
-          Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment=Alignment.CenterStart){ Text(t,color=Color.White,fontWeight=FontWeight.Bold,fontSize=13.sp,lineHeight=15.sp) }
-        }
-      }
-      @Composable fun Catalog(nav: androidx.navigation.NavHostController){
-        val brands=listOf("FIAT" to "brand_fiat","Peugeot" to "brand_peugeot","Citroen" to "brand_citroen","Renault" to "brand_renault","Ford" to "brand_ford","Mercedes-Benz" to "brand_mercedes","Volkswagen" to "brand_volkswagen","IVECO" to "brand_iveco","ГАЗ" to "brand_gaz","Toyota" to "brand_toyota","Hyundai" to "brand_hyundai","KIA" to "brand_kia")
-        Column(Modifier.fillMaxSize().background(BgDark)){ Header(); Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically){ Text("Коммерческий транспорт",color=Color.White,fontWeight=FontWeight.Bold); AssistChip(onClick={nav.popBackStack()}, label={Text("Назад")}) }
-          LazyVerticalGrid(columns=GridCells.Fixed(2), contentPadding=PaddingValues(12.dp), verticalArrangement=Arrangement.spacedBy(10.dp), horizontalArrangement=Arrangement.spacedBy(10.dp)){
-            items(brands.size){ i->
-              val (name,resName)=brands[i]
-              val id=try{ Class.forName("com.adeo.mobile.R\$drawable").getField(resName).getInt(null)}catch(e:Exception){0}
-              Card(onClick={nav.navigate("gens/$name")}, shape=RoundedCornerShape(14.dp), colors=CardDefaults.cardColors(containerColor=CardBg), border=BorderStroke(1.dp,CardBorder), modifier=Modifier.height(110.dp)){
-                Column(Modifier.fillMaxSize()){
-                  Box(Modifier.fillMaxWidth().weight(1f).background(Color.White)){
-                    if(id!=0) Image(painterResource(id),name,Modifier.fillMaxSize(),contentScale=ContentScale.Crop) else Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){ Text(name,fontWeight=FontWeight.Bold)}
+
+      @Composable fun App() {
+          val nav = rememberNavController()
+          Scaffold(containerColor = BgDark, bottomBar = { BottomBar(nav) }) { pad ->
+              Box(Modifier.padding(pad)) {
+                  NavHost(navController = nav, startDestination = "home") {
+                      composable("home") { Home(nav) }
+                      composable("catalog") { Catalog(nav) }
+                      composable("gens/{brand}", arguments = listOf(navArgument("brand") { type = NavType.StringType })) {
+                          Gens(nav, it.arguments?.getString("brand") ?: "")
+                      }
+                      composable("specs/{brand}/{gen}", arguments = listOf(navArgument("brand") { type = NavType.StringType }, navArgument("gen") { type = NavType.StringType })) {
+                          Specs(nav, it.arguments?.getString("brand") ?: "", it.arguments?.getString("gen") ?: "")
+                      }
+                      composable("cats/{brand}/{gen}") { Cats(nav) }
+                      composable("subs") { Subs(nav) }
+                      composable("detail") { Detail(nav) }
                   }
-                  Text(name,Modifier.fillMaxWidth().background(CardBg).padding(6.dp),color=Color.White,fontSize=12.sp,fontWeight=FontWeight.Bold, maxLines=1)
-                }
               }
-            }
           }
-        }
       }
-      @Composable fun Gens(nav: androidx.navigation.NavHostController, brand:String){
-        val gens=when(brand){ "Mercedes-Benz"->listOf("Sprinter W906 2006-2018","Sprinter W907 2018-","Vito W447"); "ГАЗ"->listOf("ГАЗель Next","ГАЗель Бизнес","Соболь"); else->listOf("$brand 2006-2014","$brand 2014-2020","$brand 2020-") }
-        Column(Modifier.fillMaxSize().background(BgDark).verticalScroll(rememberScrollState())){
-          Header(); Text("Выберите поколение: $brand",color=Color.White,modifier=Modifier.padding(12.dp),fontWeight=FontWeight.Bold)
-          gens.forEach{ g-> Card(onClick={nav.navigate("specs/$brand/$g")}, modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp, vertical=6.dp), colors=CardDefaults.cardColors(containerColor=CardBg), border=BorderStroke(1.dp,CardBorder)){ Text(g,modifier=Modifier.padding(16.dp),color=Color.White) } }
-          TextButton(onClick={nav.popBackStack()}){ Text("Назад",color=NeonLight)}
-        }
-      }
-      @Composable fun Specs(nav: androidx.navigation.NavHostController, brand:String, gen:String){
-        Column(Modifier.fillMaxSize().background(BgDark).verticalScroll(rememberScrollState())){
-          Header(); Text("$brand $gen",color=Color.White,modifier=Modifier.padding(12.dp),fontWeight=FontWeight.Bold)
-          Card(Modifier.fillMaxWidth().padding(12.dp), colors=CardDefaults.cardColors(containerColor=CardBg), border=BorderStroke(1.dp,CardBorder)){ Column(Modifier.padding(12.dp)){ Text("2.2 CDI  OM651  2143 см3  163 л.с.",color=Color.White,fontSize=13.sp); Spacer(Modifier.height(10.dp)); Button(onClick={nav.navigate("cats/$brand/$gen")}, colors=ButtonDefaults.buttonColors(containerColor=NeonBlue)){ Text("Открыть каталог запчастей")} } }
-          TextButton(onClick={nav.popBackStack()}){ Text("Назад",color=NeonLight)}
-        }
-      }
-      @Composable fun Cats(nav: androidx.navigation.NavHostController){
-        val cats=listOf("Двигатель","Трансмиссия","Сцепление","Тормозная система","Подвеска","Кузовные детали","Электрика","Охлаждение","Фильтры ТО")
-        Column(Modifier.fillMaxSize().background(BgDark)){ Header(); Text("Категории",color=Color.White,modifier=Modifier.padding(12.dp),fontWeight=FontWeight.Bold)
-          LazyVerticalGrid(columns=GridCells.Fixed(2), contentPadding=PaddingValues(12.dp), verticalArrangement=Arrangement.spacedBy(10.dp), horizontalArrangement=Arrangement.spacedBy(10.dp)){
-            items(cats.size){ i-> Card(onClick={nav.navigate("subs")}, modifier=Modifier.height(80.dp), colors=CardDefaults.cardColors(containerColor=CardBg), border=BorderStroke(1.dp,CardBorder)){ Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment=Alignment.Center){ Text(cats[i],color=Color.White,fontWeight=FontWeight.Bold,fontSize=13.sp) } } }
-          }
-        }
-      }
-      @Composable fun Subs(nav: androidx.navigation.NavHostController){
-        val subs=listOf("Тормозные диски","Тормозные колодки","Суппорты","Шланги","Датчики ABS")
-        Column(Modifier.fillMaxSize().background(BgDark).verticalScroll(rememberScrollState())){
-          Header(); Text("Тормозная система",color=Color.White,modifier=Modifier.padding(12.dp),fontWeight=FontWeight.Bold)
-          subs.forEach{ s-> Card(onClick={nav.navigate("detail")}, modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp, vertical=6.dp), colors=CardDefaults.cardColors(containerColor=CardBg), border=BorderStroke(1.dp,CardBorder)){ Row(Modifier.padding(16.dp), horizontalArrangement=Arrangement.SpaceBetween, modifier=Modifier.fillMaxWidth()){ Text(s,color=Color.White); Text(">",color=NeonLight) } } }
-          TextButton(onClick={nav.popBackStack()}){ Text("Назад",color=NeonLight)}
-        }
-      }
-      @Composable fun Detail(nav: androidx.navigation.NavHostController){
-        var c by remember{ mutableStateOf(1)}
-        Column(Modifier.fillMaxSize().background(BgDark).verticalScroll(rememberScrollState())){
-          Header()
-          Card(Modifier.fillMaxWidth().padding(12.dp), colors=CardDefaults.cardColors(containerColor=CardBg), border=BorderStroke(1.dp,CardBorder)){
-            Column(Modifier.padding(12.dp)){
-              Text("TRW DF4107 Диск тормозной",color=Color.White,fontWeight=FontWeight.Bold)
-              Text("Совместимость: Mercedes Sprinter W906 2.2 CDI",color=Color.White.copy(0.7f),fontSize=11.sp)
-              Spacer(Modifier.height(8.dp)); Text("4 820 ₽",color=Red,fontWeight=FontWeight.Black,fontSize=20.sp)
-              Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                OutlinedButton(onClick={if(c>1)c--}){ Text("-")} ; Text("$c",color=Color.White); OutlinedButton(onClick={c++}){ Text("+")}
-                Button(onClick={}, colors=ButtonDefaults.buttonColors(containerColor=NeonBlue), modifier=Modifier.weight(1f)){ Text("В корзину")}
+
+      @Composable fun BottomBar(nav: androidx.navigation.NavController) {
+          NavigationBar(containerColor = HeaderBg) {
+              listOf("Главная" to "home", "Мой авто" to "home", "Избранное" to "home", "Корзина" to "home", "Каталог" to "catalog", "Настройки" to "home").forEach { (t, r) ->
+                  NavigationBarItem(selected = false, onClick = { nav.navigate(r) }, icon = { Box(Modifier.size(4.dp)) }, label = { Text(t, fontSize = 9.sp, maxLines = 1) })
               }
-            }
           }
-          TextButton(onClick={nav.popBackStack()}){ Text("Назад",color=NeonLight)}
-        }
+      }
+
+      @Composable fun Header() {
+          Column(Modifier.fillMaxWidth().background(HeaderBg).padding(12.dp)) {
+              Text("/// ADEO Mobile", color = NeonLight, fontWeight = FontWeight.Black)
+              Text("Каталог автозапчастей", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+          }
+      }
+
+      @Composable fun Home(nav: androidx.navigation.NavHostController) {
+          val ctx = LocalContext.current
+          val bid = remember(ctx) { ctx.resources.getIdentifier("home_banner", "drawable", ctx.packageName) }
+          Column(Modifier.fillMaxSize().background(BgDark).verticalScroll(rememberScrollState())) {
+              Header()
+              Box(Modifier.fillMaxWidth().height(170.dp).padding(12.dp).background(CardBg, RoundedCornerShape(16.dp)).border(1.dp, CardBorder, RoundedCornerShape(16.dp))) {
+                  if (bid != 0) Image(painterResource(bid), "Banner", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                  else Box(Modifier.fillMaxSize().background(NeonBlue.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) { Text("3 FIAT DUCATO", color = Color.White, fontWeight = FontWeight.Bold) }
+              }
+              Grid2x2(nav); Spacer(Modifier.height(12.dp))
+          }
+      }
+
+      @Composable fun Grid2x2(nav: androidx.navigation.NavHostController) {
+          Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+              Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                  Tile("Легковые\nавто", Modifier.weight(1f), false) {}
+                  Tile("Коммерческий\nтранспорт", Modifier.weight(1f), true) { nav.navigate("catalog") }
+              }
+              Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                  Tile("Грузовые\nавто", Modifier.weight(1f), false) {}
+                  Tile("Поиск\nпо номеру", Modifier.weight(1f), false) {}
+              }
+          }
+      }
+
+      @Composable fun Tile(t: String, m: Modifier, active: Boolean, onClick: () -> Unit) {
+          Card(onClick = onClick, modifier = m.height(92.dp), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = CardBg), border = BorderStroke(if (active) 2.dp else 1.dp, if (active) NeonBlue else CardBorder)) {
+              Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.CenterStart) { Text(t, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 15.sp) }
+          }
+      }
+
+      @Composable fun Catalog(nav: androidx.navigation.NavHostController) {
+          val ctx = LocalContext.current
+          val brands = listOf("FIAT" to "brand_fiat", "Peugeot" to "brand_peugeot", "Citroen" to "brand_citroen", "Renault" to "brand_renault", "Ford" to "brand_ford", "Mercedes-Benz" to "brand_mercedes", "Volkswagen" to "brand_volkswagen", "IVECO" to "brand_iveco", "ГАЗ" to "brand_gaz", "Toyota" to "brand_toyota", "Hyundai" to "brand_hyundai", "KIA" to "brand_kia")
+          Column(Modifier.fillMaxSize().background(BgDark)) {
+              Header()
+              Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                  Text("Коммерческий транспорт", color = Color.White, fontWeight = FontWeight.Bold)
+                  AssistChip(onClick = { nav.popBackStack() }, label = { Text("Назад") })
+              }
+              LazyVerticalGrid(columns = GridCells.Fixed(2), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                  items(brands.size) { i ->
+                      val (name, resName) = brands[i]
+                      val id = remember(resName, ctx) { ctx.resources.getIdentifier(resName, "drawable", ctx.packageName) }
+                      Card(onClick = { nav.navigate("gens/$name") }, shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = CardBg), border = BorderStroke(1.dp, CardBorder), modifier = Modifier.height(110.dp)) {
+                          Column(Modifier.fillMaxSize()) {
+                              Box(Modifier.fillMaxWidth().weight(1f).background(Color.White)) {
+                                  if (id != 0) Image(painterResource(id), name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                  else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(name, fontWeight = FontWeight.Bold, color = Color.Black) }
+                              }
+                              Text(name, Modifier.fillMaxWidth().background(CardBg).padding(6.dp), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                          }
+                      }
+                  }
+              }
+          }
+      }
+
+      @Composable fun Gens(nav: androidx.navigation.NavHostController, brand: String) {
+          val gens = when (brand) {
+              "Mercedes-Benz" -> listOf("Sprinter W906 2006-2018", "Sprinter W907 2018-", "Vito W447")
+              "ГАЗ" -> listOf("ГАЗель Next", "ГАЗель Бизнес", "Соболь")
+              else -> listOf("$brand 2006-2014", "$brand 2014-2020", "$brand 2020-")
+          }
+          Column(Modifier.fillMaxSize().background(BgDark).verticalScroll(rememberScrollState())) {
+              Header()
+              Text("Выберите поколение: $brand", color = Color.White, modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold)
+              gens.forEach { g ->
+                  Card(onClick = { nav.navigate("specs/$brand/$g") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), colors = CardDefaults.cardColors(containerColor = CardBg), border = BorderStroke(1.dp, CardBorder)) {
+                      Text(g, modifier = Modifier.padding(16.dp), color = Color.White)
+                  }
+              }
+              TextButton(onClick = { nav.popBackStack() }) { Text("Назад", color = NeonLight) }
+          }
+      }
+
+      @Composable fun Specs(nav: androidx.navigation.NavHostController, brand: String, gen: String) {
+          Column(Modifier.fillMaxSize().background(BgDark).verticalScroll(rememberScrollState())) {
+              Header(); Text("$brand $gen", color = Color.White, modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold)
+              Card(Modifier.fillMaxWidth().padding(12.dp), colors = CardDefaults.cardColors(containerColor = CardBg), border = BorderStroke(1.dp, CardBorder)) {
+                  Column(Modifier.padding(12.dp)) {
+                      Text("2.2 CDI  OM651  2143 см3  163 л.с.", color = Color.White, fontSize = 13.sp)
+                      Spacer(Modifier.height(10.dp))
+                      Button(onClick = { nav.navigate("cats/$brand/$gen") }, colors = ButtonDefaults.buttonColors(containerColor = NeonBlue)) { Text("Открыть каталог запчастей") }
+                  }
+              }
+              TextButton(onClick = { nav.popBackStack() }) { Text("Назад", color = NeonLight) }
+          }
+      }
+
+      @Composable fun Cats(nav: androidx.navigation.NavHostController) {
+          val cats = listOf("Двигатель", "Трансмиссия", "Сцепление", "Тормозная система", "Подвеска", "Кузовные детали", "Электрика", "Охлаждение", "Фильтры ТО")
+          Column(Modifier.fillMaxSize().background(BgDark)) {
+              Header(); Text("Категории", color = Color.White, modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold)
+              LazyVerticalGrid(columns = GridCells.Fixed(2), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                  items(cats.size) { i ->
+                      Card(onClick = { nav.navigate("subs") }, modifier = Modifier.height(80.dp), colors = CardDefaults.cardColors(containerColor = CardBg), border = BorderStroke(1.dp, CardBorder)) {
+                          Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) { Text(cats[i], color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                      }
+                  }
+              }
+          }
+      }
+
+      @Composable fun Subs(nav: androidx.navigation.NavHostController) {
+          val subs = listOf("Тормозные диски", "Тормозные колодки", "Суппорты", "Шланги", "Датчики ABS")
+          Column(Modifier.fillMaxSize().background(BgDark).verticalScroll(rememberScrollState())) {
+              Header(); Text("Тормозная система", color = Color.White, modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold)
+              subs.forEach { s ->
+                  Card(onClick = { nav.navigate("detail") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), colors = CardDefaults.cardColors(containerColor = CardBg), border = BorderStroke(1.dp, CardBorder)) {
+                      Row(Modifier.padding(16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(s, color = Color.White); Text(">", color = NeonLight) }
+                  }
+              }
+              TextButton(onClick = { nav.popBackStack() }) { Text("Назад", color = NeonLight) }
+          }
+      }
+
+      @Composable fun Detail(nav: androidx.navigation.NavHostController) {
+          var c by remember { mutableStateOf(1) }
+          Column(Modifier.fillMaxSize().background(BgDark).verticalScroll(rememberScrollState())) {
+              Header()
+              Card(Modifier.fillMaxWidth().padding(12.dp), colors = CardDefaults.cardColors(containerColor = CardBg), border = BorderStroke(1.dp, CardBorder)) {
+                  Column(Modifier.padding(12.dp)) {
+                      Text("TRW DF4107 Диск тормозной", color = Color.White, fontWeight = FontWeight.Bold)
+                      Text("Совместимость: Mercedes Sprinter W906 2.2 CDI", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                      Spacer(Modifier.height(8.dp)); Text("4 820 ₽", color = Red, fontWeight = FontWeight.Black, fontSize = 20.sp)
+                      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                          OutlinedButton(onClick = { if (c > 1) c -= 1 }) { Text("-") }
+                          Text("$c", color = Color.White)
+                          OutlinedButton(onClick = { c += 1 }) { Text("+") }
+                          Button(onClick = {}, colors = ButtonDefaults.buttonColors(containerColor = NeonBlue), modifier = Modifier.weight(1f)) { Text("В корзину") }
+                      }
+                  }
+              }
+              TextButton(onClick = { nav.popBackStack() }) { Text("Назад", color = NeonLight) }
+          }
       }
       KT
-      gradle wrapper --gradle-version 8.7 2>/dev/null || (wget -q https://services.gradle.org/distributions/gradle-8.7-bin.zip -O /tmp/g.zip && unzip -q /tmp/g.zip -d /tmp && /tmp/gradle-8.7/bin/gradle wrapper --gradle-version 8.7)
+
+      gradle wrapper --gradle-version 8.5 2>/dev/null || (wget -q https://services.gradle.org/distributions/gradle-8.5-bin.zip -O /tmp/g.zip && unzip -q /tmp/g.zip -d /tmp && /tmp/gradle-8.5/bin/gradle wrapper --gradle-version 8.5)
       chmod +x gradlew
-      ./gradlew assembleDebug --no-daemon
+      ./gradlew assembleDebug --no-daemon --stacktrace
   - uses: actions/upload-artifact@v4
     with: {name: adeo-mobile-app, path: app/build/outputs/apk/debug/*.apk}
   - uses: actions/upload-artifact@v4
