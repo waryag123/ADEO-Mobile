@@ -17,7 +17,7 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Slice Mockup Cards
+      - name: Process App Mockups
         run: |
           pip install pillow
           mkdir -p app/src/main/res/drawable
@@ -25,9 +25,18 @@ jobs:
 
           python - << 'EOF'
           import os
-          from PIL import Image
+          from PIL import Image, ImageDraw
 
-          candidates = []
+          # Базовая иконка приложения
+          ic = Image.new("RGBA", (192, 192), (3, 8, 18, 255))
+          d_ic = ImageDraw.Draw(ic)
+          d_ic.rounded_rectangle([(8, 8), (184, 184)], radius=32, fill=(12, 22, 40), outline=(0, 191, 255), width=6)
+          d_ic.text((96, 96), "ADEO", fill=(0, 191, 255), anchor="mm")
+          ic.save("app/src/main/res/mipmap-xxhdpi/ic_launcher.png")
+          ic.save("app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png")
+
+          # Сканируем изображения в репозитории
+          found_imgs = []
           for root, dirs, files in os.walk('.'):
               if '.git' in root or 'app/src' in root:
                   continue
@@ -35,50 +44,64 @@ jobs:
                   if f.lower().endswith(('.png', '.jpg', '.jpeg', '.webp')):
                       p = os.path.join(root, f)
                       try:
-                          candidates.append((os.path.getsize(p), p))
+                          with Image.open(p) as test_im:
+                              w, h = test_im.size
+                              found_imgs.append((p, w, h))
                       except:
                           pass
 
+          # 12 брендов из каталога
           grid = [
               ["brand_fiat", "brand_peugeot", "brand_citroen", "brand_renault"],
               ["brand_ford", "brand_mercedes", "brand_volkswagen", "brand_iveco"],
               ["brand_gaz", "brand_toyota", "brand_hyundai", "brand_kia"]
           ]
 
-          ic = Image.new("RGBA", (192, 192), (3, 8, 18, 255))
-          ic.save("app/src/main/res/mipmap-xxhdpi/ic_launcher.png")
-          ic.save("app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png")
+          has_banner = False
+          has_catalog = False
 
-          if candidates:
-              candidates.sort(reverse=True)
-              best_img = candidates[0][1]
-              print(f"Найден макет: {best_img}")
-              try:
-                  with Image.open(best_img) as im:
-                      W, H = im.size
-                      col_boxes = [
-                          (0.008, 0.246),
-                          (0.254, 0.495),
-                          (0.505, 0.744),
-                          (0.752, 0.992)
-                      ]
-                      row_boxes = [
-                          (0.134, 0.380),
-                          (0.392, 0.636),
-                          (0.648, 0.886)
-                      ]
-                      for r in range(3):
-                          for c in range(4):
-                              name = grid[r][c]
-                              x1 = int(col_boxes[c][0] * W)
-                              x2 = int(col_boxes[c][1] * W)
-                              y1 = int(row_boxes[r][0] * H)
-                              y2 = int(row_boxes[r][1] * H)
-                              card = im.crop((x1, y1, x2, y2))
-                              card.save(f"app/src/main/res/drawable/{name}.png")
-                      print("Все 12 машин успешно нарезаны из картинки!")
-              except Exception as e:
-                  print("Ошибка нарезки:", e)
+          for p, w, h in found_imgs:
+              # Если изображение вертикальное (Главный экран с 3 фургонами)
+              if h > w * 1.1 and not has_banner:
+                  try:
+                      with Image.open(p) as im:
+                          # Вырезаем верхний баннер с фургонами
+                          top_banner = im.crop((0, int(0.08 * h), w, int(0.53 * h)))
+                          top_banner.save("app/src/main/res/drawable/home_banner.png")
+                          has_banner = True
+                          print(f"Баннер главного экрана вырезан из {p}")
+                  except Exception as e:
+                      print("Ошибка нарезки баннера:", e)
+
+              # Если изображение горизонтальное (Сетка 12 машин)
+              elif w > h * 1.1 and not has_catalog:
+                  try:
+                      with Image.open(p) as im:
+                          col_b = [(0.008, 0.246), (0.254, 0.495), (0.505, 0.744), (0.752, 0.992)]
+                          row_b = [(0.134, 0.380), (0.392, 0.636), (0.648, 0.886)]
+                          for r in range(3):
+                              for c in range(4):
+                                  name = grid[r][c]
+                                  x1 = int(col_b[c][0] * w)
+                                  x2 = int(col_b[c][1] * w)
+                                  y1 = int(row_b[r][0] * h)
+                                  y2 = int(row_b[r][1] * h)
+                                  card = im.crop((x1, y1, x2, y2))
+                                  card.save(f"app/src/main/res/drawable/{name}.png")
+                          has_catalog = True
+                          print(f"12 карточек машин нарезаны из {p}")
+                  except Exception as e:
+                      print("Ошибка нарезки каталога:", e)
+
+          # Запасные карточки, если картинка каталога ещё не залита
+          if not has_catalog:
+              brands_flat = [b for row in grid for b in row]
+              for b in brands_flat:
+                  card = Image.new("RGBA", (320, 200), (12, 22, 40, 255))
+                  d = ImageDraw.Draw(card)
+                  d.rounded_rectangle([(4, 4), (316, 196)], radius=16, fill=(16, 28, 50), outline=(0, 119, 255), width=2)
+                  d.text((160, 100), b.replace("brand_", "").upper(), fill=(255, 255, 255), anchor="mm")
+                  card.save(f"app/src/main/res/drawable/{b}.png")
           EOF
 
       - name: Setup Java
@@ -171,6 +194,7 @@ jobs:
           package com.adeo.mobile
 
           import android.os.Bundle
+          import android.widget.Toast
           import androidx.activity.ComponentActivity
           import androidx.activity.compose.BackHandler
           import androidx.activity.compose.setContent
@@ -192,6 +216,7 @@ jobs:
           import androidx.compose.ui.Alignment
           import androidx.compose.ui.Modifier
           import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.graphics.vector.ImageVector
           import androidx.compose.ui.layout.ContentScale
           import androidx.compose.ui.platform.LocalContext
           import androidx.compose.ui.res.painterResource
@@ -214,7 +239,8 @@ jobs:
           data class Brand(val id: String, val name: String, val full: String, val gens: List<Gen>)
 
           sealed class Screen {
-              object Main : Screen()
+              object Home : Screen()
+              object CommercialCatalog : Screen()
               data class Gens(val b: Brand) : Screen()
               data class Specs(val b: Brand, val g: Gen) : Screen()
               data class Cats(val b: Brand, val g: Gen) : Screen()
@@ -288,17 +314,18 @@ jobs:
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
                   setContent {
-                      var screen by remember { mutableStateOf<Screen>(Screen.Main) }
+                      var screen by remember { mutableStateOf<Screen>(Screen.Home) }
                       var cartCount by remember { mutableStateOf(0) }
 
-                      BackHandler(enabled = screen !is Screen.Main) {
+                      BackHandler(enabled = screen !is Screen.Home) {
                           screen = when (val s = screen) {
-                              is Screen.Gens -> Screen.Main
+                              is Screen.CommercialCatalog -> Screen.Home
+                              is Screen.Gens -> Screen.CommercialCatalog
                               is Screen.Specs -> Screen.Gens(s.b)
                               is Screen.Cats -> Screen.Specs(s.b, s.g)
                               is Screen.Subs -> Screen.Cats(s.b, s.g)
                               is Screen.Detail -> Screen.Subs(s.b, s.g, "Тормозная система")
-                              else -> Screen.Main
+                              else -> Screen.Home
                           }
                       }
 
@@ -315,18 +342,18 @@ jobs:
                                       "Настройки" to Icons.Default.Settings
                                   ).forEachIndexed { i, pair ->
                                       NavigationBarItem(
-                                          selected = (i == 0 && screen is Screen.Main),
-                                          onClick = { if (i == 0) screen = Screen.Main },
+                                          selected = (i == 0 && screen is Screen.Home),
+                                          onClick = { if (i == 0) screen = Screen.Home },
                                           icon = {
                                               if (i == 3 && cartCount > 0) {
                                                   BadgedBox(badge = { Badge { Text("$cartCount") } }) {
                                                       Icon(pair.second, contentDescription = pair.first)
                                                   }
                                               } else {
-                                                  Icon(pair.second, contentDescription = pair.first, tint = if (i == 0 && screen is Screen.Main) NeonBlueLight else Color(0xFF6B809E))
+                                                  Icon(pair.second, contentDescription = pair.first, tint = if (i == 0 && screen is Screen.Home) NeonBlueLight else Color(0xFF6B809E))
                                               }
                                           },
-                                          label = { Text(pair.first, fontSize = 10.sp, color = if (i == 0 && screen is Screen.Main) NeonBlueLight else Color(0xFF6B809E)) }
+                                          label = { Text(pair.first, fontSize = 10.sp, color = if (i == 0 && screen is Screen.Home) NeonBlueLight else Color(0xFF6B809E)) }
                                       )
                                   }
                               }
@@ -334,8 +361,12 @@ jobs:
                       ) { pad ->
                           Box(modifier = Modifier.fillMaxSize().padding(pad)) {
                               when (val s = screen) {
-                                  is Screen.Main -> MainScreen(onBrand = { screen = Screen.Gens(it) })
-                                  is Screen.Gens -> GensScreen(s.b, onBack = { screen = Screen.Main }, onSelect = { screen = Screen.Specs(s.b, it) })
+                                  is Screen.Home -> HomeScreen(onOpenCommercial = { screen = Screen.CommercialCatalog })
+                                  is Screen.CommercialCatalog -> CommercialCatalogScreen(
+                                      onBack = { screen = Screen.Home },
+                                      onBrand = { screen = Screen.Gens(it) }
+                                  )
+                                  is Screen.Gens -> GensScreen(s.b, onBack = { screen = Screen.CommercialCatalog }, onSelect = { screen = Screen.Specs(s.b, it) })
                                   is Screen.Specs -> SpecsScreen(s.b, s.g, onBack = { screen = Screen.Gens(s.b) }, onOpen = { screen = Screen.Cats(s.b, s.g) })
                                   is Screen.Cats -> CatsScreen(s.b, s.g, onBack = { screen = Screen.Specs(s.b, s.g) }, onSelect = { screen = Screen.Subs(s.b, s.g, it) })
                                   is Screen.Subs -> SubsScreen(s.b, s.g, s.c, onBack = { screen = Screen.Cats(s.b, s.g) }, onSelect = { screen = Screen.Detail(s.b, s.g, it) })
@@ -347,235 +378,95 @@ jobs:
               }
           }
 
+          // 1. ГЛАВНЫЙ ЭКРАН (Скриншот 1)
           @Composable
-          fun MainScreen(onBrand: (Brand) -> Unit) {
+          fun HomeScreen(onOpenCommercial: () -> Unit) {
               val ctx = LocalContext.current
-              Column(Modifier.fillMaxSize()) {
-                  Row(
-                      Modifier.fillMaxWidth().background(HeaderBg).padding(16.dp, 12.dp),
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.SpaceBetween
+              val bannerId = remember { ctx.resources.getIdentifier("home_banner", "drawable", ctx.packageName) }
+
+              Column(
+                  modifier = Modifier.fillMaxSize().background(BgDark)
+              ) {
+                  // Шапка ADEO Mobile
+                  Column(
+                      modifier = Modifier.fillMaxWidth().background(HeaderBg).padding(vertical = 12.dp),
+                      horizontalAlignment = Alignment.CenterHorizontally
                   ) {
                       Row(verticalAlignment = Alignment.CenterVertically) {
-                          Text("ADEO", color = NeonBlueLight, fontWeight = FontWeight.Black, fontSize = 22.sp)
-                          Spacer(Modifier.width(6.dp))
-                          Text("Mobile", color = Color(0xFFFF2222), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                          Text("/// ", color = Color(0xFFFF2222), fontWeight = FontWeight.Black, fontSize = 24.sp)
+                          Text("ADEO ", color = TextWhite, fontWeight = FontWeight.Black, fontSize = 24.sp)
+                          Text("Mobile", color = Color(0xFFFF2222), fontWeight = FontWeight.Bold, fontSize = 24.sp)
                       }
-                      Icon(Icons.Default.Search, contentDescription = null, tint = NeonBlueLight)
+                      Text("Каталог автозапчастей", color = NeonBlueLight, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                   }
-                  Text(
-                      "Каталог автозапчастей для коммерческих автомобилей:",
-                      color = TextMuted,
-                      fontSize = 12.sp,
-                      modifier = Modifier.padding(16.dp, 6.dp)
-                  )
 
-                  LazyVerticalGrid(
-                      columns = GridCells.Fixed(2),
-                      modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
-                      verticalArrangement = Arrangement.spacedBy(8.dp),
-                      horizontalArrangement = Arrangement.spacedBy(8.dp),
-                      contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)
+                  // Баннер 3 фургона (или графическая карточка)
+                  Box(
+                      modifier = Modifier
+                          .fillMaxWidth()
+                          .weight(1.1f)
+                          .padding(horizontal = 12.dp, vertical = 6.dp)
+                          .background(Color(0xFF0C1A30), RoundedCornerShape(14.dp))
+                          .border(1.dp, CardBorder, RoundedCornerShape(14.dp)),
+                      contentAlignment = Alignment.Center
                   ) {
-                      items(Catalog, key = { it.id }) { brand ->
-                          val resId = remember(brand.id) {
-                              ctx.resources.getIdentifier("brand_${brand.id}", "drawable", ctx.packageName)
-                          }
-
-                          Card(
-                              onClick = { onBrand(brand) },
-                              modifier = Modifier.fillMaxWidth().aspectRatio(1.55f),
-                              shape = RoundedCornerShape(10.dp),
-                              colors = CardDefaults.cardColors(containerColor = CardBg),
-                              border = BorderStroke(1.dp, CardBorder)
-                          ) {
-                              if (resId != 0) {
-                                  Image(
-                                      painter = painterResource(resId),
-                                      contentDescription = brand.name,
-                                      modifier = Modifier.fillMaxSize(),
-                                      contentScale = ContentScale.FillBounds
-                                  )
-                              } else {
-                                  Box(Modifier.fillMaxSize().background(Color(0xFF101C30)), contentAlignment = Alignment.Center) {
-                                      Text(brand.name, color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                  }
-                              }
-                          }
-                      }
-                  }
-              }
-          }
-
-          @Composable
-          fun GensScreen(b: Brand, onBack: () -> Unit, onSelect: (Gen) -> Unit) {
-              Column(Modifier.fillMaxSize()) {
-                  TopBar(b.full, onBack)
-                  Text("Выберите поколение / модель:", color = TextMuted, fontSize = 13.sp, modifier = Modifier.padding(16.dp, 8.dp))
-                  LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                      items(b.gens) { gen ->
-                          Card(
-                              onClick = { onSelect(gen) },
-                              modifier = Modifier.fillMaxWidth(),
-                              shape = RoundedCornerShape(10.dp),
-                              colors = CardDefaults.cardColors(CardBg),
-                              border = BorderStroke(1.dp, CardBorder)
-                          ) {
-                              Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                  Column(Modifier.weight(1f)) {
-                                      Text(gen.name, color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                      Spacer(Modifier.height(2.dp))
-                                      Text("Годы: ${gen.years}", color = NeonBlueLight, fontSize = 13.sp)
-                                      Text("${gen.motor} • ${gen.power}", color = TextMuted, fontSize = 12.sp)
-                                  }
-                                  Icon(Icons.Default.ArrowForward, contentDescription = null, tint = NeonBlueLight)
-                              }
-                          }
-                      }
-                  }
-              }
-          }
-
-          @Composable
-          fun SpecsScreen(b: Brand, g: Gen, onBack: () -> Unit, onOpen: () -> Unit) {
-              Column(Modifier.fillMaxSize()) {
-                  TopBar("${b.name} ${g.name}", onBack)
-                  Column(Modifier.weight(1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                      Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(CardBg), border = BorderStroke(1.dp, NeonBlue.copy(alpha = 0.5f))) {
-                          Column(Modifier.padding(16.dp)) {
-                              Text("Паспорт автомобиля", color = NeonBlueLight, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                      if (bannerId != 0) {
+                          Image(
+                              painter = painterResource(bannerId),
+                              contentDescription = "Фургоны",
+                              modifier = Modifier.fillMaxSize(),
+                              contentScale = ContentScale.Crop
+                          )
+                      } else {
+                          Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                              Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = NeonBlueLight, modifier = Modifier.size(64.dp))
                               Spacer(Modifier.height(8.dp))
-                              SpecRow("Марка:", b.full)
-                              SpecRow("Поколение:", g.name)
-                              SpecRow("Годы выпуска:", g.years)
-                              SpecRow("Двигатель:", g.motor)
-                              SpecRow("Мощность:", g.power)
+                              Text("Легковые и коммерческие автомобили", color = TextWhite, fontWeight = FontWeight.Bold)
                           }
                       }
                   }
-                  Button(onClick = onOpen, Modifier.fillMaxWidth().padding(16.dp).height(50.dp), shape = RoundedCornerShape(8.dp), colors = ButtonDefaults.buttonColors(NeonBlue)) {
-                      Text("Открыть каталог запчастей", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                  }
-              }
-          }
 
-          @Composable
-          fun SpecRow(label: String, value: String) {
-              Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                  Text(label, color = TextMuted, fontSize = 13.sp)
-                  Text(value, color = TextWhite, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-              }
-          }
-
-          @Composable
-          fun CatsScreen(b: Brand, g: Gen, onBack: () -> Unit, onSelect: (String) -> Unit) {
-              val list = listOf("Двигатель", "Трансмиссия", "Сцепление", "Тормозная система", "Подвеска", "Кузовные детали", "Электрика", "Охлаждение", "Фильтры ТО")
-              Column(Modifier.fillMaxSize()) {
-                  TopBar("Каталог: ${b.name} ${g.name}", onBack)
-                  LazyVerticalGrid(
-                      columns = GridCells.Fixed(2),
-                      modifier = Modifier.fillMaxSize().padding(8.dp),
-                      verticalArrangement = Arrangement.spacedBy(8.dp),
-                      horizontalArrangement = Arrangement.spacedBy(8.dp)
+                  // Сетка 2х2 главных категорий
+                  Column(
+                      modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp, vertical = 6.dp),
+                      verticalArrangement = Arrangement.spacedBy(10.dp)
                   ) {
-                      items(list) { cat ->
-                          Card(
-                              onClick = { onSelect(cat) },
-                              modifier = Modifier.fillMaxWidth().height(80.dp),
-                              shape = RoundedCornerShape(10.dp),
-                              colors = CardDefaults.cardColors(CardBg),
-                              border = BorderStroke(1.dp, CardBorder)
-                          ) {
-                              Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.CenterStart) {
-                                  Text(cat, color = TextWhite, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                              }
-                          }
+                      Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                          HomeMenuButton(
+                              title = "Легковые\nавто",
+                              icon = Icons.Default.DirectionsCar,
+                              isActive = false,
+                              modifier = Modifier.weight(1f),
+                              onClick = { Toast.makeText(ctx, "Раздел 'Легковые авто' в разработке", Toast.LENGTH_SHORT).show() }
+                          )
+                          HomeMenuButton(
+                              title = "Коммерческий\nтранспорт",
+                              icon = Icons.Default.LocalShipping,
+                              isActive = true, // Подсвечен неоном как в макете!
+                              modifier = Modifier.weight(1f),
+                              onClick = onOpenCommercial // Переход ко 2-му скриншоту!
+                          )
+                      }
+                      Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                          HomeMenuButton(
+                              title = "Грузовые\nавто",
+                              icon = Icons.Default.LocalShipping,
+                              isActive = false,
+                              modifier = Modifier.weight(1f),
+                              onClick = { Toast.makeText(ctx, "Раздел 'Грузовые авто' в разработке", Toast.LENGTH_SHORT).show() }
+                          )
+                          HomeMenuButton(
+                              title = "Поиск\nпо номеру",
+                              icon = Icons.Default.Settings,
+                              isActive = false,
+                              modifier = Modifier.weight(1f),
+                              onClick = { Toast.makeText(ctx, "Поиск по артикулу детали", Toast.LENGTH_SHORT).show() }
+                          )
                       }
                   }
+                  Spacer(Modifier.height(6.dp))
               }
           }
 
           @Composable
-          fun SubsScreen(b: Brand, g: Gen, c: String, onBack: () -> Unit, onSelect: (String) -> Unit) {
-              val list = listOf("Тормозные диски", "Тормозные колодки", "Суппорты", "Шланги тормозные", "Датчики ABS")
-              Column(Modifier.fillMaxSize()) {
-                  TopBar(c, onBack)
-                  LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                      items(list) { item ->
-                          Card(
-                              onClick = { onSelect(item) },
-                              modifier = Modifier.fillMaxWidth(),
-                              shape = RoundedCornerShape(10.dp),
-                              colors = CardDefaults.cardColors(CardBg),
-                              border = BorderStroke(1.dp, CardBorder)
-                          ) {
-                              Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                  Text(item, color = TextWhite, fontSize = 15.sp)
-                                  Icon(Icons.Default.ArrowForward, contentDescription = null, tint = NeonBlueLight)
-                              }
-                          }
-                      }
-                  }
-              }
-          }
-
-          @Composable
-          fun DetailScreen(b: Brand, g: Gen, part: String, onBack: () -> Unit, onAdd: () -> Unit) {
-              var count by remember { mutableStateOf(1) }
-              Column(Modifier.fillMaxSize()) {
-                  TopBar("Карточка товара", onBack)
-                  Column(Modifier.weight(1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                      Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(CardBg), border = BorderStroke(1.dp, CardBorder)) {
-                          Column(Modifier.padding(16.dp)) {
-                              Text("Артикул: TRW DF4107", color = NeonBlueLight, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                              Spacer(Modifier.height(4.dp))
-                              Text("Тормозной диск передний вентилируемый TRW", color = TextWhite, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                              Text("Производитель: TRW Automotive (Германия)", color = TextMuted, fontSize = 12.sp)
-                              Spacer(Modifier.height(12.dp))
-                              Text("4 820 ₽", color = TextWhite, fontWeight = FontWeight.Black, fontSize = 24.sp)
-                              Spacer(Modifier.height(10.dp))
-                              Box(Modifier.fillMaxWidth().background(Color(0xFF0F2618), RoundedCornerShape(6.dp)).padding(10.dp)) {
-                                  Row(verticalAlignment = Alignment.CenterVertically) {
-                                      Icon(Icons.Default.Check, contentDescription = null, tint = GreenOk)
-                                      Spacer(Modifier.width(8.dp))
-                                      Text("Совместимо с ${b.name} ${g.name} (${g.motor})", color = GreenOk, fontSize = 12.sp)
-                                  }
-                              }
-                          }
-                      }
-                  }
-                  Row(Modifier.fillMaxWidth().background(HeaderBg).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                      Row(Modifier.background(CardBg, RoundedCornerShape(8.dp)).border(1.dp, CardBorder, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                          IconButton(onClick = { if (count > 1) count-- }) { Icon(Icons.Default.Remove, contentDescription = null, tint = TextWhite) }
-                          Text("$count", color = TextWhite, fontWeight = FontWeight.Bold)
-                          IconButton(onClick = { count++ }) { Icon(Icons.Default.Add, contentDescription = null, tint = TextWhite) }
-                      }
-                      Button(onClick = onAdd, Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(8.dp), colors = ButtonDefaults.buttonColors(NeonBlue)) {
-                          Icon(Icons.Default.ShoppingCart, contentDescription = null)
-                          Spacer(Modifier.width(6.dp))
-                          Text("В корзину", fontWeight = FontWeight.Bold)
-                      }
-                  }
-              }
-          }
-
-          @Composable
-          fun TopBar(title: String, onBack: () -> Unit) {
-              Row(Modifier.fillMaxWidth().background(HeaderBg).padding(8.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                  IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = null, tint = NeonBlueLight) }
-                  Text(title, color = TextWhite, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-              }
-          }
-          EOF
-
-      - name: Compile and Export APK
-        run: |
-          gradle wrapper --gradle-version 8.5
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: adeo-mobile-app
-          path: app/build/outputs/apk/debug/*.apk
+          fun HomeMenuButton(title: String, 
