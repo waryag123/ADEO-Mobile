@@ -5,54 +5,57 @@ jobs:
   runs-on: ubuntu-latest
   steps:
   - uses: actions/checkout@v4
-  - name: Analyze API from adeo-client.apk
+  - name: Analyze adeo-client.apk
     run: |
-      echo "=== ANALYZING adeo-client.apk ===" > api_report.txt
+      echo "=== adeo-client.apk ===" > api_report.txt
       if [ -f adeo-client.apk ]; then
-        echo "adeo-client.apk найден!" >> api_report.txt
-        sudo apt-get update -qq && sudo apt-get install -y -qq unzip > /dev/null
-        echo "--- ВСЕ ССЫЛКИ И СЕРВЕРА (URL) ---" >> api_report.txt
-        strings adeo-client.apk | grep -aEo "https?://[^\"' ]{6,120}" | sort -u >> api_report.txt || true
-        echo "--- API ЭНДПОИНТЫ И ТОКЕНЫ ---" >> api_report.txt
-        strings adeo-client.apk | grep -aEi "api/|v1/|v2/|token|bearer|adeo" | grep -v "http" | sort -u | head -n 120 >> api_report.txt || true
+        mkdir -p /tmp/apk && unzip -o -q adeo-client.apk -d /tmp/apk || true
+        : > /tmp/all.txt
+        for f in /tmp/apk/classes*.dex /tmp/apk/resources.arsc; do [ -f "$f" ] && strings "$f" >> /tmp/all.txt || true; done
+        echo "--- URL ---" >> api_report.txt
+        grep -aEo "https?://[^\"' ]{6,120}" /tmp/all.txt | sort -u >> api_report.txt || true
+        echo "--- ENDPOINTS / KEYS ---" >> api_report.txt
+        grep -aEi "api/|/v1/|/v2/|token|bearer|adeo|graphql" /tmp/all.txt | sort -u | head -n 150 >> api_report.txt || true
       else
-        echo "Файл adeo-client.apk не найден в корне репозитория" >> api_report.txt
+        echo "adeo-client.apk НЕ найден в корне репозитория" >> api_report.txt
       fi
-      cat api_report.txt
+      { echo "## 📡 API из adeo-client.apk"; echo '```'; head -n 50 api_report.txt; echo '```'; } >> $GITHUB_STEP_SUMMARY
   - uses: actions/setup-java@v4
     with: {distribution: temurin, java-version: '17'}
-  - name: Setup Android SDK & Build APK
+  - name: Setup Android SDK
     run: |
-      yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses 2>/dev/null || yes | sdkmanager --licenses 2>/dev/null || true
-      $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 || true
-
+      set -o pipefail
+      export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+      echo "sdk.dir=$ANDROID_HOME" > local.properties
+      SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+      if [ ! -x "$SDKM" ]; then
+        wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/cmd.zip
+        mkdir -p "$ANDROID_HOME/cmdline-tools"
+        unzip -q /tmp/cmd.zip -d "$ANDROID_HOME/cmdline-tools"
+        mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+      fi
+      yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+      "$SDKM" "platform-tools" "platforms;android-34" "build-tools;34.0.0" | tail -n 3
+      { echo "## 🛠 Окружение"; echo '```'; echo "ANDROID_HOME=$ANDROID_HOME"; ls "$ANDROID_HOME/platforms"; ls "$ANDROID_HOME/build-tools"; java -version 2>&1 | head -n 2; echo '```'; } >> $GITHUB_STEP_SUMMARY
+  - name: Create project files
+    run: |
       mkdir -p app/src/main/java/com/adeo/mobile app/src/main/res/drawable
-
       cat > settings.gradle <<'GS'
       pluginManagement {
-          repositories {
-              google()
-              mavenCentral()
-              gradlePluginPortal()
-          }
+          repositories { google(); mavenCentral(); gradlePluginPortal() }
       }
       dependencyResolutionManagement {
-          repositories {
-              google()
-              mavenCentral()
-          }
+          repositories { google(); mavenCentral() }
       }
       rootProject.name = "ADEO Mobile"
       include ':app'
       GS
-
       cat > build.gradle <<'GB'
       plugins {
           id 'com.android.application' version '8.2.2' apply false
           id 'org.jetbrains.kotlin.android' version '1.9.22' apply false
       }
       GB
-
       cat > app/build.gradle <<'AB'
       plugins {
           id 'com.android.application'
@@ -61,6 +64,7 @@ jobs:
       android {
           namespace 'com.adeo.mobile'
           compileSdk 34
+          buildToolsVersion '34.0.0'
           defaultConfig {
               applicationId 'com.adeo.mobile'
               minSdk 24
@@ -93,7 +97,6 @@ jobs:
           implementation 'androidx.navigation:navigation-compose:2.7.7'
       }
       AB
-
       cat > app/src/main/AndroidManifest.xml <<'AM'
       <manifest xmlns:android="http://schemas.android.com/apk/res/android">
           <application android:label="ADEO Mobile" android:theme="@android:style/Theme.Material.NoActionBar">
@@ -106,9 +109,9 @@ jobs:
           </application>
       </manifest>
       AM
-
+      sudo apt-get install -y -qq python3-pil > /dev/null 2>&1 || true
       python3 -c "
-      import os, glob
+      import glob
       from PIL import Image
       try:
         for p in glob.glob('03_models.png') + glob.glob('*.png') + glob.glob('*.jpg'):
@@ -134,7 +137,7 @@ jobs:
       except Exception as e:
         print(e)
       " || true
-
+      ls app/src/main/res/drawable
       cat > app/src/main/java/com/adeo/mobile/MainActivity.kt <<'KT'
       package com.adeo.mobile
       import android.os.Bundle
@@ -158,17 +161,14 @@ jobs:
       import androidx.navigation.NavType
       import androidx.navigation.compose.*
       import androidx.navigation.navArgument
-
       val BgDark = Color(0xFF030812); val HeaderBg = Color(0xFF071120); val CardBg = Color(0xFF0C1628)
       val CardBorder = Color(0xFF1E3252); val NeonBlue = Color(0xFF0077FF); val NeonLight = Color(0xFF00BFFF); val Red = Color(0xFFFF2222)
-
       class MainActivity : ComponentActivity() {
           override fun onCreate(b: Bundle?) {
               super.onCreate(b)
               setContent { MaterialTheme { App() } }
           }
       }
-
       @Composable fun App() {
           val nav = rememberNavController()
           Scaffold(containerColor = BgDark, bottomBar = { BottomBar(nav) }) { pad ->
@@ -189,7 +189,6 @@ jobs:
               }
           }
       }
-
       @Composable fun BottomBar(nav: androidx.navigation.NavController) {
           NavigationBar(containerColor = HeaderBg) {
               listOf("Главная" to "home", "Мой авто" to "home", "Избранное" to "home", "Корзина" to "home", "Каталог" to "catalog", "Настройки" to "home").forEach { (t, r) ->
@@ -197,14 +196,12 @@ jobs:
               }
           }
       }
-
       @Composable fun Header() {
           Column(Modifier.fillMaxWidth().background(HeaderBg).padding(12.dp)) {
               Text("/// ADEO Mobile", color = NeonLight, fontWeight = FontWeight.Black)
               Text("Каталог автозапчастей", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
           }
       }
-
       @Composable fun Home(nav: androidx.navigation.NavHostController) {
           val ctx = LocalContext.current
           val bid = remember(ctx) { ctx.resources.getIdentifier("home_banner", "drawable", ctx.packageName) }
@@ -217,7 +214,6 @@ jobs:
               Grid2x2(nav); Spacer(Modifier.height(12.dp))
           }
       }
-
       @Composable fun Grid2x2(nav: androidx.navigation.NavHostController) {
           Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
               Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -230,13 +226,11 @@ jobs:
               }
           }
       }
-
       @Composable fun Tile(t: String, m: Modifier, active: Boolean, onClick: () -> Unit) {
           Card(onClick = onClick, modifier = m.height(92.dp), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = CardBg), border = BorderStroke(if (active) 2.dp else 1.dp, if (active) NeonBlue else CardBorder)) {
               Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.CenterStart) { Text(t, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 15.sp) }
           }
       }
-
       @Composable fun Catalog(nav: androidx.navigation.NavHostController) {
           val ctx = LocalContext.current
           val brands = listOf("FIAT" to "brand_fiat", "Peugeot" to "brand_peugeot", "Citroen" to "brand_citroen", "Renault" to "brand_renault", "Ford" to "brand_ford", "Mercedes-Benz" to "brand_mercedes", "Volkswagen" to "brand_volkswagen", "IVECO" to "brand_iveco", "ГАЗ" to "brand_gaz", "Toyota" to "brand_toyota", "Hyundai" to "brand_hyundai", "KIA" to "brand_kia")
@@ -263,7 +257,6 @@ jobs:
               }
           }
       }
-
       @Composable fun Gens(nav: androidx.navigation.NavHostController, brand: String) {
           val gens = when (brand) {
               "Mercedes-Benz" -> listOf("Sprinter W906 2006-2018", "Sprinter W907 2018-", "Vito W447")
@@ -281,7 +274,6 @@ jobs:
               TextButton(onClick = { nav.popBackStack() }) { Text("Назад", color = NeonLight) }
           }
       }
-
       @Composable fun Specs(nav: androidx.navigation.NavHostController, brand: String, gen: String) {
           Column(Modifier.fillMaxSize().background(BgDark).verticalScroll(rememberScrollState())) {
               Header(); Text("$brand $gen", color = Color.White, modifier = Modifier.padding(12.dp), fontWeight = FontWeight.Bold)
@@ -295,7 +287,6 @@ jobs:
               TextButton(onClick = { nav.popBackStack() }) { Text("Назад", color = NeonLight) }
           }
       }
-
       @Composable fun Cats(nav: androidx.navigation.NavHostController) {
           val cats = listOf("Двигатель", "Трансмиссия", "Сцепление", "Тормозная система", "Подвеска", "Кузовные детали", "Электрика", "Охлаждение", "Фильтры ТО")
           Column(Modifier.fillMaxSize().background(BgDark)) {
@@ -309,7 +300,6 @@ jobs:
               }
           }
       }
-
       @Composable fun Subs(nav: androidx.navigation.NavHostController) {
           val subs = listOf("Тормозные диски", "Тормозные колодки", "Суппорты", "Шланги", "Датчики ABS")
           Column(Modifier.fillMaxSize().background(BgDark).verticalScroll(rememberScrollState())) {
@@ -322,7 +312,6 @@ jobs:
               TextButton(onClick = { nav.popBackStack() }) { Text("Назад", color = NeonLight) }
           }
       }
-
       @Composable fun Detail(nav: androidx.navigation.NavHostController) {
           var c by remember { mutableStateOf(1) }
           Column(Modifier.fillMaxSize().background(BgDark).verticalScroll(rememberScrollState())) {
@@ -344,12 +333,33 @@ jobs:
           }
       }
       KT
-
-      gradle wrapper --gradle-version 8.5 2>/dev/null || (wget -q https://services.gradle.org/distributions/gradle-8.5-bin.zip -O /tmp/g.zip && unzip -q /tmp/g.zip -d /tmp && /tmp/gradle-8.5/bin/gradle wrapper --gradle-version 8.5)
-      chmod +x gradlew
-      ./gradlew assembleDebug --no-daemon --stacktrace
+  - name: Build APK
+    id: build
+    continue-on-error: true
+    run: |
+      wget -q https://services.gradle.org/distributions/gradle-8.5-bin.zip -O /tmp/g.zip
+      unzip -q /tmp/g.zip -d /tmp
+      set +e
+      /tmp/gradle-8.5/bin/gradle assembleDebug --no-daemon --stacktrace > build.log 2>&1
+      rc=$?
+      echo "EXIT CODE: $rc" >> build.log
+      if [ "$rc" = "0" ] && ls app/build/outputs/apk/debug/*.apk > /dev/null 2>&1; then
+        { echo "## ✅ APK собран"; echo "Скачивай **adeo-mobile-app** внизу этой страницы"; } >> $GITHUB_STEP_SUMMARY
+      else
+        { echo "## ❌ Сборка не удалась"; echo '```'; grep -aE -B 3 -A 12 "What went wrong|FAILURE:|Could not|error:|e: |Caused by:" build.log | head -n 80; echo "-----"; tail -n 30 build.log; echo '```'; } >> $GITHUB_STEP_SUMMARY
+        rc=1
+      fi
+      exit $rc
   - uses: actions/upload-artifact@v4
+    if: steps.build.outcome == 'success'
     with: {name: adeo-mobile-app, path: app/build/outputs/apk/debug/*.apk}
   - uses: actions/upload-artifact@v4
     if: always()
-    with: {name: api_report, path: api_report.txt}
+    with:
+      name: build-logs
+      path: |
+        build.log
+        api_report.txt
+  - name: Mark run as failed if build failed
+    if: steps.build.outcome != 'success'
+    run: exit 1
