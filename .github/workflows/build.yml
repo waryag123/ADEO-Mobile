@@ -12,92 +12,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
-          python-version: '3.10'
+          distribution: 'temurin'
+          java-version: '17'
 
-      - name: Generate Visual Brand Badges
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Prepare Android Project
         run: |
-          pip install pillow
-          mkdir -p app/src/main/res/drawable
-          mkdir -p app/src/main/res/mipmap-xxhdpi
-
-          python - << 'EOF'
-          import os
-          from PIL import Image, ImageDraw
-
-          # Иконка ADEO
-          ic = Image.new("RGBA", (192, 192), (3, 8, 18, 255))
-          d_ic = ImageDraw.Draw(ic)
-          d_ic.rounded_rectangle([(8, 8), (184, 184)], radius=32, fill=(12, 22, 40), outline=(0, 191, 255), width=6)
-          d_ic.text((96, 96), "ADEO", fill=(0, 191, 255), anchor="mm")
-          ic.save("app/src/main/res/mipmap-xxhdpi/ic_launcher.png")
-          ic.save("app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png")
-
-          # 12 брендов коммерческого транспорта
-          brand_data = [
-              ("mercedes", "MERCEDES", "Sprinter / Vito", (0, 120, 255), "star"),
-              ("gaz", "ГАЗ", "Next / NN / Бизнес", (0, 180, 255), "gaz"),
-              ("fiat", "FIAT", "Ducato / Doblo", (180, 20, 40), "fiat"),
-              ("ford", "FORD", "Transit / Custom", (0, 90, 200), "ford"),
-              ("volkswagen", "VOLKSWAGEN", "Transporter / Crafter", (0, 100, 220), "vw"),
-              ("iveco", "IVECO", "Daily Commercial", (20, 100, 240), "iveco"),
-              ("peugeot", "PEUGEOT", "Boxer / Partner", (0, 110, 230), "peugeot"),
-              ("citroen", "CITROEN", "Jumper / Berlingo", (190, 30, 30), "citroen"),
-              ("renault", "RENAULT", "Master / Trafic", (220, 170, 0), "renault"),
-              ("toyota", "TOYOTA", "Hiace / Hilux", (210, 20, 20), "toyota"),
-              ("hyundai", "HYUNDAI", "Starex / Porter", (0, 80, 180), "hyundai"),
-              ("kia", "KIA", "Bongo / Carnival", (180, 20, 20), "kia")
-          ]
-
-          for b_id, b_title, b_sub, accent, badge in brand_data:
-              img = Image.new("RGBA", (340, 220), (12, 22, 40, 255))
-              draw = ImageDraw.Draw(img)
-
-              # Фон с неоновой рамкой
-              draw.rounded_rectangle([(4, 4), (336, 216)], radius=18, fill=(10, 18, 32), outline=(24, 40, 68), width=3)
-              draw.rounded_rectangle([(8, 8), (332, 140)], radius=12, fill=(16, 28, 50))
-
-              # Отрисовка символа марки
-              if badge == "star":
-                  draw.ellipse([(140, 30), (200, 90)], outline=(200, 220, 255), width=3)
-                  draw.line([(170, 35), (170, 85)], fill=(200, 220, 255), width=3)
-                  draw.line([(170, 60), (145, 75)], fill=(200, 220, 255), width=3)
-                  draw.line([(170, 60), (195, 75)], fill=(200, 220, 255), width=3)
-              elif badge == "fiat":
-                  draw.rounded_rectangle([(130, 42), (210, 82)], radius=10, fill=(160, 20, 35), outline=(255, 255, 255), width=2)
-                  draw.text((170, 62), "FIAT", fill=(255, 255, 255), anchor="mm")
-              elif badge == "gaz":
-                  draw.rounded_rectangle([(130, 42), (210, 82)], radius=8, outline=(0, 180, 255), width=2)
-                  draw.text((170, 62), "Г А З", fill=(0, 180, 255), anchor="mm")
-              elif badge == "ford":
-                  draw.ellipse([(130, 42), (210, 82)], fill=(0, 70, 170), outline=(255, 255, 255), width=2)
-                  draw.text((170, 62), "Ford", fill=(255, 255, 255), anchor="mm")
-              elif badge == "vw":
-                  draw.ellipse([(140, 32), (200, 92)], outline=(0, 120, 255), width=3)
-                  draw.text((170, 62), "W", fill=(255, 255, 255), anchor="mm")
-              elif badge == "citroen":
-                  draw.line([(150, 55), (170, 40), (190, 55)], fill=(220, 40, 40), width=4)
-                  draw.line([(150, 75), (170, 60), (190, 75)], fill=(220, 40, 40), width=4)
-              elif badge == "renault":
-                  draw.polygon([(170, 32), (195, 62), (170, 92), (145, 62)], outline=(240, 190, 0), width=3)
-              else:
-                  draw.rounded_rectangle([(125, 42), (215, 82)], radius=8, fill=(24, 42, 72), outline=accent, width=2)
-                  draw.text((170, 62), b_title[:6], fill=(255, 255, 255), anchor="mm")
-
-              # Плашка с названием
-              draw.rectangle([(4, 142), (336, 216)], fill=(8, 14, 26))
-              draw.line([(4, 142), (336, 142)], fill=(0, 119, 255), width=2)
-              draw.text((170, 168), b_title, fill=(255, 255, 255), anchor="mm")
-              draw.text((170, 194), b_sub, fill=(140, 160, 186), anchor="mm")
-
-              img.save(f"app/src/main/res/drawable/brand_{b_id}.png")
-          EOF
-
-      - name: Scaffold Android App Structure
-        run: |
+          mkdir -p gradle
+          mkdir -p app/src/main/res/values
           mkdir -p app/src/main/java/com/adeo/mobile
+
           cat << 'EOF' > gradle.properties
           org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m
           android.useAndroidX=true
@@ -160,9 +89,7 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <application
-                  android:icon="@mipmap/ic_launcher"
                   android:label="ADEO Mobile"
-                  android:roundIcon="@mipmap/ic_launcher_round"
                   android:theme="@android:style/Theme.Material.NoActionBar">
                   <activity android:name=".MainActivity" android:exported="true">
                       <intent-filter>
@@ -184,7 +111,6 @@ jobs:
           import androidx.activity.compose.BackHandler
           import androidx.activity.compose.setContent
           import androidx.compose.foundation.BorderStroke
-          import androidx.compose.foundation.Image
           import androidx.compose.foundation.background
           import androidx.compose.foundation.border
           import androidx.compose.foundation.layout.*
@@ -201,9 +127,6 @@ jobs:
           import androidx.compose.ui.Alignment
           import androidx.compose.ui.Modifier
           import androidx.compose.ui.graphics.Color
-          import androidx.compose.ui.layout.ContentScale
-          import androidx.compose.ui.platform.LocalContext
-          import androidx.compose.ui.res.painterResource
           import androidx.compose.ui.text.font.FontWeight
           import androidx.compose.ui.text.style.TextAlign
           import androidx.compose.ui.unit.dp
@@ -220,7 +143,7 @@ jobs:
           val GreenOk = Color(0xFF00D26A)
 
           data class Gen(val name: String, val years: String, val motor: String, val power: String)
-          data class Brand(val id: String, val name: String, val full: String, val gens: List<Gen>)
+          data class Brand(val id: String, val name: String, val badge: String, val badgeColor: Color, val models: String, val full: String, val gens: List<Gen>)
 
           sealed class Screen {
               object Main : Screen()
@@ -232,69 +155,64 @@ jobs:
           }
 
           val Catalog = listOf(
-              Brand("mercedes", "Mercedes-Benz", "Mercedes-Benz Vans", listOf(
+              Brand("mercedes", "Mercedes", "MB", Color(0xFF00BFFF), "Sprinter / Vito", "Mercedes-Benz Vans", listOf(
                   Gen("Sprinter W906", "2006–2018", "2.1 CDI OM651", "163 л.с."),
                   Gen("Sprinter W907 / W910", "2018–н.в.", "2.0 CDI OM654", "170 л.с."),
-                  Gen("Sprinter W901-W905 (Classic)", "1995–2006", "2.2 CDI OM611", "129 л.с."),
+                  Gen("Sprinter W901-W905", "1995–2006", "2.2 CDI OM611", "129 л.с."),
                   Gen("Vito W447", "2014–н.в.", "2.1 CDI OM651", "136 л.с."),
                   Gen("Vito W639", "2003–2014", "2.2 CDI OM646", "116 л.с.")
               )),
-              Brand("gaz", "ГАЗ", "ГАЗ Коммерческие автомобили", listOf(
+              Brand("gaz", "ГАЗ", "ГАЗ", Color(0xFF00E5FF), "Next / NN / Бизнес", "ГАЗ Коммерческий", listOf(
                   Gen("ГАЗель Next", "2013–н.в.", "Cummins ISF 2.8 / Evotech", "150 л.с."),
                   Gen("ГАЗель NN", "2021–н.в.", "Cummins ISF 2.8 6МКПП", "149 л.с."),
                   Gen("ГАЗель Бизнес", "2010–н.в.", "УМЗ-4216 / Evotech 2.7", "107 л.с."),
                   Gen("Соболь 4х4", "2010–н.в.", "Cummins 2.8 / Evotech", "120 л.с.")
               )),
-              Brand("fiat", "FIAT", "FIAT Professional", listOf(
+              Brand("fiat", "FIAT", "FIAT", Color(0xFFFF334B), "Ducato / Doblo", "FIAT Professional", listOf(
                   Gen("Ducato 244 (Елабуга)", "2002–2011", "2.3 JTD F1AE", "110 л.с."),
                   Gen("Ducato 250", "2006–2014", "2.3 Multijet", "120 л.с."),
-                  Gen("Ducato 290 Рестайлинг", "2014–н.в.", "2.3 Multijet II", "130 л.с."),
+                  Gen("Ducato 290", "2014–н.в.", "2.3 Multijet II", "130 л.с."),
                   Gen("Doblo Cargo II", "2010–2022", "1.3 MultiJet", "95 л.с.")
               )),
-              Brand("ford", "Ford", "Ford Transit Commercial", listOf(
-                  Gen("Transit Custom", "2012–2023", "2.0 EcoBlue / 2.2 TDCi", "130 л.с."),
-                  Gen("Transit V363 (7 пок.)", "2014–н.в.", "2.2 TDCi Duratorq", "125 л.с."),
+              Brand("ford", "Ford", "FORD", Color(0xFF2979FF), "Transit / Custom", "Ford Commercial", listOf(
+                  Gen("Transit Custom", "2012–2023", "2.0 EcoBlue", "130 л.с."),
+                  Gen("Transit V363", "2014–н.в.", "2.2 TDCi Duratorq", "125 л.с."),
                   Gen("Transit V347/V348", "2006–2014", "2.2 TDCi", "115 л.с.")
               )),
-              Brand("volkswagen", "Volkswagen", "Volkswagen Nutzfahrzeuge", listOf(
+              Brand("volkswagen", "VW", "VW", Color(0xFF00B0FF), "Transporter / Crafter", "Volkswagen Nutzfahrzeuge", listOf(
                   Gen("Transporter T6 / T6.1", "2015–2023", "2.0 TDI EA288", "140 л.с."),
-                  Gen("Transporter T5 / GP", "2003–2015", "1.9 TDI / 2.0 TDI", "102 л.с."),
-                  Gen("Crafter II", "2016–н.в.", "2.0 TDI EA288", "140 л.с."),
-                  Gen("Crafter I", "2006–2016", "2.5 TDI / 2.0 TDI", "109 л.с.")
+                  Gen("Transporter T5", "2003–2015", "1.9 TDI / 2.0 TDI", "102 л.с."),
+                  Gen("Crafter II", "2016–н.в.", "2.0 TDI EA288", "140 л.с.")
               )),
-              Brand("iveco", "IVECO", "IVECO Daily", listOf(
+              Brand("iveco", "IVECO", "IVECO", Color(0xFF3D5AFE), "Daily Commercial", "IVECO Daily", listOf(
                   Gen("Daily VI", "2014–н.в.", "3.0 HPI F1C", "146 л.с."),
-                  Gen("Daily V", "2011–2014", "2.3 HPI F1A", "126 л.с."),
-                  Gen("Daily IV", "2006–2011", "3.0 HPI", "140 л.с.")
+                  Gen("Daily V", "2011–2014", "2.3 HPI F1A", "126 л.с.")
               )),
-              Brand("peugeot", "Peugeot", "Peugeot Commercial", listOf(
-                  Gen("Boxer III Рестайлинг", "2014–н.в.", "2.2 HDi Puma", "130 л.с."),
+              Brand("peugeot", "Peugeot", "PEUG", Color(0xFF0091EA), "Boxer / Partner", "Peugeot Commercial", listOf(
+                  Gen("Boxer III Рестайлинг", "2014–н.в.", "2.2 HDi", "130 л.с."),
                   Gen("Boxer III", "2006–2014", "2.2 HDi", "120 л.с."),
                   Gen("Partner Tepee", "2008–2018", "1.6 HDi", "90 л.с.")
               )),
-              Brand("citroen", "Citroën", "Citroën Commercial", listOf(
-                  Gen("Jumper III Рестайлинг", "2014–н.в.", "2.2 HDi", "130 л.с."),
+              Brand("citroen", "Citroën", "CITR", Color(0xFFFF5252), "Jumper / Berlingo", "Citroën Commercial", listOf(
+                  Gen("Jumper III", "2014–н.в.", "2.2 HDi", "130 л.с."),
                   Gen("Jumper II", "2006–2014", "2.2 HDi", "120 л.с."),
                   Gen("Berlingo II", "2008–2018", "1.6 HDi", "92 л.с.")
               )),
-              Brand("renault", "Renault", "Renault Pro+", listOf(
+              Brand("renault", "Renault", "REN", Color(0xFFFFD600), "Master / Trafic", "Renault Pro+", listOf(
                   Gen("Master III", "2010–н.в.", "2.3 dCi M9T", "125 л.с."),
-                  Gen("Trafic III", "2014–н.в.", "1.6 dCi Energy", "120 л.с."),
-                  Gen("Kangoo II", "2008–2021", "1.5 dCi K9K", "86 л.с.")
+                  Gen("Trafic III", "2014–н.в.", "1.6 dCi", "120 л.с.")
               )),
-              Brand("toyota", "Toyota", "Toyota Commercial", listOf(
-                  Gen("Hiace H300 (6 пок.)", "2019–н.в.", "2.8 D-4D 1GD", "150 л.с."),
-                  Gen("Hiace H200 (5 пок.)", "2004–2019", "2.5 D-4D 2KD", "102 л.с."),
-                  Gen("Hilux VIII", "2015–н.в.", "2.4 D-4D 2GD", "150 л.с.")
+              Brand("toyota", "Toyota", "TOY", Color(0xFFFF1744), "Hiace / Hilux", "Toyota Commercial", listOf(
+                  Gen("Hiace H300", "2019–н.в.", "2.8 D-4D 1GD", "150 л.с."),
+                  Gen("Hiace H200", "2004–2019", "2.5 D-4D 2KD", "102 л.с.")
               )),
-              Brand("hyundai", "Hyundai", "Hyundai Commercial", listOf(
+              Brand("hyundai", "Hyundai", "HYUN", Color(0xFF00B0FF), "Starex / Porter", "Hyundai Commercial", listOf(
                   Gen("H-1 Grand Starex", "2007–2021", "2.5 CRDi D4CB", "170 л.с."),
-                  Gen("Porter II", "2004–н.в.", "2.5 CRDi", "126 л.с."),
-                  Gen("HD78", "2004–2020", "3.9 D4GA", "140 л.с.")
+                  Gen("Porter II", "2004–н.в.", "2.5 CRDi", "126 л.с.")
               )),
-              Brand("kia", "KIA", "KIA Commercial", listOf(
+              Brand("kia", "KIA", "KIA", Color(0xFFFF1744), "Bongo / Carnival", "KIA Commercial", listOf(
                   Gen("Bongo III", "2004–н.в.", "2.5 CRDi D4CB", "133 л.с."),
-                  Gen("Carnival IV", "2020–н.в.", "2.2 Smartstream D", "199 л.с.")
+                  Gen("Carnival IV", "2020–н.в.", "2.2 Smartstream", "199 л.с.")
               ))
           )
 
@@ -363,11 +281,93 @@ jobs:
 
           @Composable
           fun MainScreen(onBrand: (Brand) -> Unit) {
-              val ctx = LocalContext.current
               Column(Modifier.fillMaxSize()) {
                   Row(
                       Modifier.fillMaxWidth().background(HeaderBg).padding(16.dp, 12.dp),
                       verticalAlignment = Alignment.CenterVertically,
                       horizontalArrangement = Arrangement.SpaceBetween
                   ) {
-                      Row(verticalAlignmen
+                      Row(verticalAlignment = Alignment.CenterVertically) {
+                          Text("ADEO", color = NeonBlueLight, fontWeight = FontWeight.Black, fontSize = 22.sp)
+                          Spacer(Modifier.width(6.dp))
+                          Text("PRO", color = Color(0xFFFF2222), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                      }
+                      Icon(Icons.Default.Search, contentDescription = null, tint = NeonBlueLight)
+                  }
+                  Text(
+                      "Каталог коммерческого транспорта (12 марок):",
+                      color = TextMuted,
+                      fontSize = 13.sp,
+                      modifier = Modifier.padding(16.dp, 8.dp)
+                  )
+
+                  LazyVerticalGrid(
+                      columns = GridCells.Fixed(3),
+                      modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                      verticalArrangement = Arrangement.spacedBy(8.dp),
+                      horizontalArrangement = Arrangement.spacedBy(8.dp),
+                      contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)
+                  ) {
+                      items(Catalog, key = { it.id }) { brand ->
+                          Card(
+                              onClick = { onBrand(brand) },
+                              modifier = Modifier.fillMaxWidth().height(115.dp),
+                              shape = RoundedCornerShape(12.dp),
+                              colors = CardDefaults.cardColors(containerColor = CardBg),
+                              border = BorderStroke(1.dp, CardBorder)
+                          ) {
+                              Column(
+                                  modifier = Modifier.fillMaxSize().padding(6.dp),
+                                  horizontalAlignment = Alignment.CenterHorizontally,
+                                  verticalArrangement = Arrangement.SpaceBetween
+                              ) {
+                                  Box(
+                                      modifier = Modifier
+                                          .fillMaxWidth()
+                                          .weight(1f)
+                                          .background(Color(0xFF101C30), RoundedCornerShape(8.dp))
+                                          .border(1.dp, brand.badgeColor.copy(alpha = 0.5f), RoundedCornerShape(8.dp)),
+                                      contentAlignment = Alignment.Center
+                                  ) {
+                                      Text(
+                                          text = brand.badge,
+                                          color = brand.badgeColor,
+                                          fontWeight = FontWeight.Black,
+                                          fontSize = 18.sp
+                                      )
+                                  }
+                                  Spacer(Modifier.height(4.dp))
+                                  Text(
+                                      text = brand.name,
+                                      color = TextWhite,
+                                      fontWeight = FontWeight.Bold,
+                                      fontSize = 12.sp,
+                                      maxLines = 1
+                                  )
+                                  Text(
+                                      text = brand.models,
+                                      color = TextMuted,
+                                      fontSize = 9.sp,
+                                      maxLines = 1,
+                                      textAlign = TextAlign.Center
+                                  )
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          fun GensScreen(b: Brand, onBack: () -> Unit, onSelect: (Gen) -> Unit) {
+              Column(Modifier.fillMaxSize()) {
+                  TopBar(b.full, onBack)
+                  Text("Выберите модель / поколение:", color = TextMuted, fontSize = 13.sp, modifier = Modifier.padding(16.dp, 8.dp))
+                  LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                      items(b.gens) { gen ->
+                          Card(
+                              onClick = { onSelect(gen) },
+                              modifier = Modifier.fillMaxWidth(),
+                              shape = RoundedCornerShape(10.dp),
+                              colors = CardDefaults.cardColors(CardBg),
+                              
