@@ -1,7 +1,8 @@
-name: Build ADEO Mobile Pixel-Perfect APK
+name: Build ADEO Mobile APK
 
 on:
   push:
+    branches: [ "main", "master" ]
   workflow_dispatch:
 
 jobs:
@@ -11,98 +12,112 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          python-version: '3.10'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: 8.4
-
-      - name: Install OCR & Image Tools
+      - name: Install Image Processing Libs
         run: |
-          sudo apt-get update
-          sudo apt-get install -y tesseract-ocr tesseract-ocr-rus
-          pip install pytesseract pillow --break-system-packages || pip install pytesseract pillow
+          python -m pip install --upgrade pip
+          pip install pillow
 
-      - name: Process Screens & Generate Project
+      - name: Generate Assets & Slices
         run: |
           mkdir -p app/src/main/res/drawable
-          mkdir -p app/src/main/java/com/adeo/mobile
+          mkdir -p app/src/main/res/mipmap-xxhdpi
 
-          python3 - << 'EOF'
+          python - << 'EOF'
           import os
-          from PIL import Image
-          import pytesseract
+          from PIL import Image, ImageDraw, ImageFont
 
-          exts = ('.png', '.jpg', '.jpeg', '.webp')
-          files = [f for f in os.listdir('.') if f.lower().endswith(exts) and not f.startswith('screen_')]
-          files.sort()
-          print(f"Found image files: {files}")
+          brands = [
+              "fiat", "peugeot", "citroen",
+              "renault", "ford", "mercedes",
+              "volkswagen", "iveco", "gaz",
+              "toyota", "hyundai", "kia"
+          ]
 
-          screens = {}
+          # Создаем иконку приложения
+          icon = Image.new("RGBA", (192, 192), (3, 8, 18, 255))
+          d_icon = ImageDraw.Draw(icon)
+          d_icon.rounded_rectangle([(8, 8), (184, 184)], radius=36, fill=(12, 22, 40), outline=(0, 191, 255), width=6)
+          d_icon.text((96, 96), "ADEO", fill=(0, 191, 255), anchor="mm")
+          icon.save("app/src/main/res/mipmap-xxhdpi/ic_launcher.png")
+          icon.save("app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png")
 
-          # Распознаем текст на загруженных картинках
-          for f in files:
+          # Ищем изображение коллажа в корне репозитория
+          img_exts = ('.png', '.jpg', '.jpeg', '.webp')
+          found_images = [f for f in os.listdir('.') if f.lower().endswith(img_exts) and not f.startswith('.')]
+
+          sliced = False
+          if found_images:
+              target_img = found_images[0]
               try:
-                  im = Image.open(f)
-                  txt = pytesseract.image_to_string(im, lang='rus+eng').lower()
-                  print(f"File {f} recognized: {txt[:50].strip()}")
-                  
-                  if "trw" in txt or "df4107" in txt:
-                      if "mann" in txt or "bosch" in txt or "избранное" in txt:
-                          screens[8] = f
-                      else:
-                          screens[7] = f
-                  elif "избранное" in txt:
-                      screens[8] = f
-                  elif "двигатель" in txt or "трансмиссия" in txt or "сцепление" in txt:
-                      screens[5] = f
-                  elif "колодки" in txt or "суппорты" in txt or "шланги" in txt:
-                      screens[6] = f
-                  elif "2.3" in txt or "jtd" in txt or "мощность" in txt:
-                      screens[4] = f
-                  elif "250" in txt or "290" in txt or "ducato 244" in txt and "мощность" not in txt:
-                      screens[3] = f
-                  elif "peugeot" in txt or "citroën" in txt or "renault" in txt or "газель" in txt:
-                      screens[2] = f
-                  elif "adeo" in txt or "легковые" in txt:
-                      screens[1] = f
+                  with Image.open(target_img) as img:
+                      W, H = img.size
+                      # Если картинка похожа на сетку 4x3 или горизонтальный коллаж
+                      cols, rows = 3, 4
+                      cell_w = W / cols
+                      cell_h = H / rows
+                      idx = 0
+                      for r in range(rows):
+                          for c in range(cols):
+                              if idx < len(brands):
+                                  box = (int(c * cell_w), int(r * cell_h), int((c + 1) * cell_w), int((r + 1) * cell_h))
+                                  crop = img.crop(box)
+                                  crop.save(f"app/src/main/res/drawable/brand_{brands[idx]}.png")
+                                  idx += 1
+                      sliced = True
+                      print("Collage successfully sliced into 12 brand cards.")
               except Exception as e:
-                  print(f"Error reading {f}: {e}")
+                  print(f"Error slicing collage: {e}")
 
-          # Заполняем оставшиеся экраны, если какие-то не распознались
-          used = set(screens.values())
-          rem = [f for f in files if f not in used]
-          for i in range(1, 9):
-              if i not in screens and rem:
-                  screens[i] = rem.pop(0)
-
-          # Сохраняем все 8 экранов в ресурсы приложения
-          for i in range(1, 9):
-              dst = f"app/src/main/res/drawable/screen_{i}.png"
-              if i in screens:
-                  im = Image.open(screens[i]).convert('RGB')
-                  im.save(dst, "PNG")
-                  print(f"-> Screen {i} successfully set to {screens[i]}")
-              else:
-                  Image.new('RGB', (1080, 2400), (9, 14, 23)).save(dst, "PNG")
-                  print(f"-> Screen {i} created as dark placeholder")
+          # Запасной генератор четких брендовых карточек
+          if not sliced:
+              print("Generating standard vector-like brand badges...")
+              names = [
+                  "FIAT", "PEUGEOT", "CITROEN",
+                  "RENAULT", "FORD", "MERCEDES",
+                  "VOLKSWAGEN", "IVECO", "GAZ",
+                  "TOYOTA", "HYUNDAI", "KIA"
+              ]
+              for brand_id, b_name in zip(brands, names):
+                  card = Image.new("RGBA", (320, 200), (12, 22, 40, 255))
+                  d = ImageDraw.Draw(card)
+                  d.rounded_rectangle([(4, 4), (316, 196)], radius=18, outline=(0, 119, 255), width=3)
+                  d.rectangle([(4, 150), (316, 196)], fill=(20, 36, 64))
+                  d.text((160, 90), b_name, fill=(255, 255, 255), anchor="mm")
+                  card.save(f"app/src/main/res/drawable/brand_{brand_id}.png")
           EOF
+
+      - name: Scaffold Project Files
+        run: |
+          mkdir -p gradle
+          mkdir -p app/src/main/java/com/adeo/mobile
 
           cat << 'EOF' > gradle.properties
           org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m
           android.useAndroidX=true
-          android.nonTransitiveRClass=true
+          kotlin.code.style=official
           EOF
 
           cat << 'EOF' > settings.gradle.kts
-          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
-          rootProject.name = "ADEOMobile"
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "AdeoMobile"
           include(":app")
           EOF
 
@@ -118,33 +133,48 @@ jobs:
               id("com.android.application")
               id("org.jetbrains.kotlin.android")
           }
+
           android {
               namespace = "com.adeo.mobile"
               compileSdk = 34
+
               defaultConfig {
                   applicationId = "com.adeo.mobile"
-                  minSdk = 24
+                  minSdk = 26
                   targetSdk = 34
-                  versionCode = 4
-                  versionName = "4.0"
+                  versionCode = 1
+                  versionName = "1.0"
               }
-              buildTypes { release { isMinifyEnabled = false } }
+
+              buildFeatures {
+                  compose = true
+              }
+
+              composeOptions {
+                  kotlinCompilerExtensionVersion = "1.5.8"
+              }
+
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
               }
-              kotlinOptions { jvmTarget = "17" }
-              buildFeatures { compose = true }
-              composeOptions { kotlinCompilerExtensionVersion = "1.5.8" }
+
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
           }
+
           dependencies {
               val composeBom = platform("androidx.compose:compose-bom:2024.02.00")
               implementation(composeBom)
               implementation("androidx.core:core-ktx:1.12.0")
+              implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
               implementation("androidx.activity:activity-compose:1.8.2")
               implementation("androidx.compose.ui:ui")
+              implementation("androidx.compose.ui:ui-graphics")
+              implementation("androidx.compose.ui:ui-tooling-preview")
               implementation("androidx.compose.material3:material3")
-              implementation("androidx.navigation:navigation-compose:2.7.7")
+              implementation("androidx.compose.material:material-icons-extended")
           }
           EOF
 
@@ -153,10 +183,15 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <application
                   android:allowBackup="true"
-                  android:icon="@android:drawable/sym_def_app_icon"
+                  android:icon="@mipmap/ic_launcher"
                   android:label="ADEO Mobile"
+                  android:roundIcon="@mipmap/ic_launcher_round"
+                  android:supportsRtl="true"
                   android:theme="@android:style/Theme.Material.NoActionBar">
-                  <activity android:name=".MainActivity" android:exported="true">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="portrait">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
@@ -166,151 +201,531 @@ jobs:
           </manifest>
           EOF
 
+      - name: Write Native Jetpack Compose Code
+        run: |
           cat << 'EOF' > app/src/main/java/com/adeo/mobile/MainActivity.kt
           package com.adeo.mobile
 
           import android.os.Bundle
           import androidx.activity.ComponentActivity
+          import androidx.activity.compose.BackHandler
           import androidx.activity.compose.setContent
+          import androidx.compose.foundation.BorderStroke
           import androidx.compose.foundation.Image
           import androidx.compose.foundation.background
           import androidx.compose.foundation.clickable
-          import androidx.compose.foundation.interaction.MutableInteractionSource
           import androidx.compose.foundation.layout.*
-          import androidx.compose.runtime.Composable
-          import androidx.compose.runtime.remember
+          import androidx.compose.foundation.lazy.LazyColumn
+          import androidx.compose.foundation.lazy.grid.GridCells
+          import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+          import androidx.compose.foundation.lazy.grid.items
+          import androidx.compose.foundation.lazy.items
+          import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.material.icons.Icons
+          import androidx.compose.material.icons.filled.*
+          import androidx.compose.material3.*
+          import androidx.compose.runtime.*
+          import androidx.compose.ui.Alignment
           import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.clip
+          import androidx.compose.ui.graphics.Brush
           import androidx.compose.ui.graphics.Color
           import androidx.compose.ui.layout.ContentScale
+          import androidx.compose.ui.platform.LocalContext
           import androidx.compose.ui.res.painterResource
-          import androidx.navigation.NavController
-          import androidx.navigation.compose.NavHost
-          import androidx.navigation.compose.composable
-          import androidx.navigation.compose.rememberNavController
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.text.style.TextAlign
+          import androidx.compose.ui.text.style.TextOverflow
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+
+          // Цветовая палитра ADEO Mobile
+          val BgDark = Color(0xFF030812)
+          val HeaderBg = Color(0xFF071120)
+          val CardBg = Color(0xFF0C1628)
+          val CardBorder = Color(0xFF182844)
+          val NeonBlue = Color(0xFF0077FF)
+          val NeonBlueLight = Color(0xFF00BFFF)
+          val AccentRed = Color(0xFFFF2222)
+          val TextWhite = Color(0xFFFFFFFF)
+          val TextMuted = Color(0xFF8CA0BA)
+          val GreenStock = Color(0xFF00D26A)
+
+          data class GenerationInfo(
+              val name: String,
+              val years: String,
+              val engine: String,
+              val power: String,
+              val fuel: String,
+              val drive: String
+          )
+
+          data class BrandInfo(
+              val id: String,
+              val name: String,
+              val fullName: String,
+              val drawableResName: String,
+              val generations: List<GenerationInfo>
+          )
+
+          sealed class Screen {
+              object MainCatalog : Screen()
+              data class BrandGenerations(val brand: BrandInfo) : Screen()
+              data class CarSpecs(val brand: BrandInfo, val gen: GenerationInfo) : Screen()
+              data class Categories(val brand: BrandInfo, val gen: GenerationInfo) : Screen()
+              data class Subcategories(val brand: BrandInfo, val gen: GenerationInfo, val category: String) : Screen()
+              data class PartDetail(val brand: BrandInfo, val gen: GenerationInfo, val partName: String) : Screen()
+              object Favorites : Screen()
+          }
+
+          val AllBrands: List<BrandInfo> = listOf(
+              BrandInfo(
+                  id = "fiat",
+                  name = "FIAT",
+                  fullName = "FIAT Professional",
+                  drawableResName = "brand_fiat",
+                  generations = listOf(
+                      GenerationInfo("Ducato 244 (Елабуга)", "2002–2006 (до 2011 в РФ)", "2.3 JTD F1AE", "110 л.с.", "Дизель", "Передний"),
+                      GenerationInfo("Ducato 250", "2006–2014", "2.3 Multijet", "120 л.с.", "Дизель", "Передний"),
+                      GenerationInfo("Ducato 290 Рестайлинг", "2014–н.в.", "2.3 Multijet II", "130 л.с.", "Дизель", "Передний"),
+                      GenerationInfo("Doblo Cargo II", "2010–2022", "1.4 Fire / 1.3 MultiJet", "95 л.с.", "Бензин / Дизель", "Передний"),
+                      GenerationInfo("Scudo II", "2007–2016", "2.0 MultiJet", "120 л.с.", "Дизель", "Передний")
+                  )
+              ),
+              BrandInfo(
+                  id = "peugeot",
+                  name = "Peugeot",
+                  fullName = "Peugeot Commercial",
+                  drawableResName = "brand_peugeot",
+                  generations = listOf(
+                      GenerationInfo("Boxer III Рестайлинг", "2014–н.в.", "2.2 HDi Puma", "130 л.с.", "Дизель", "Передний"),
+                      GenerationInfo("Boxer III", "2006–2014", "2.2 HDi Puma", "120 л.с.", "Дизель", "Передний"),
+                      GenerationInfo("Partner Tepee / B9", "2008–2018", "1.6 HDi", "90 л.с.", "Дизель", "Передний"),
+                      GenerationInfo("Expert II", "2007–2016", "2.0 HDi", "120 л.с.", "Дизель", "Передний")
+                  )
+              ),
+              BrandInfo(
+                  id = "citroen",
+                  name = "Citroën",
+                  fullName = "Citroën Commercial",
+                  drawableResName = "brand_citroen",
+                  generations = listOf(
+                      GenerationInfo("Jumper III Рестайлинг", "2014–н.в.", "2.2 HDi", "130 л.с.", "Дизель", "Передний"),
+                      GenerationInfo("Jumper II", "2006–2014", "2.2 HDi", "120 л.с.", "Дизель", "Передний"),
+                      GenerationInfo("Berlingo II (B9)", "2008–2018", "1.6 HDi", "92 л.с.", "Дизель", "Передний")
+                  )
+              ),
+              BrandInfo(
+                  id = "renault",
+                  name = "Renault",
+                  fullName = "Renault Pro+",
+                  drawableResName = "brand_renault",
+                  generations = listOf(
+                      GenerationInfo("Master III", "2010–н.в.", "2.3 dCi M9T", "125 л.с.", "Дизель", "Передний / Задний"),
+                      GenerationInfo("Trafic III", "2014–н.в.", "1.6 dCi Energy", "120 л.с.", "Дизель", "Передний"),
+                      GenerationInfo("Kangoo II", "2008–2021", "1.5 dCi K9K", "86 л.с.", "Дизель", "Передний")
+                  )
+              ),
+              BrandInfo(
+                  id = "ford",
+                  name = "Ford",
+                  fullName = "Ford Transit / Commercial",
+                  drawableResName = "brand_ford",
+                  generations = listOf(
+                      GenerationInfo("Transit Custom", "2012–2023", "2.0 EcoBlue / 2.2 TDCi", "130 л.с.", "Дизель", "Передний"),
+                      GenerationInfo("Transit V363 (7 пок.)", "2014–н.в.", "2.2 TDCi Duratorq", "125 л.с.", "Дизель", "Задний / Полный / Передний"),
+                      GenerationInfo("Transit V347/V348 (6 пок.)", "2006–2014", "2.2 TDCi", "115 л.с.", "Дизель", "Передний / Задний"),
+                      GenerationInfo("Tourneo Connect II", "2013–2022", "1.5 TDCi", "120 л.с.", "Дизель", "Передний")
+                  )
+              ),
+              BrandInfo(
+                  id = "mercedes",
+                  name = "Mercedes-Benz",
+                  fullName = "Mercedes-Benz Vans",
+                  drawableResName = "brand_mercedes",
+                  generations = listOf(
+                      GenerationInfo("Sprinter W906", "2006–2018", "2.1 CDI OM651", "163 л.с.", "Дизель", "Задний / Полный"),
+                      GenerationInfo("Sprinter W907 / W910", "2018–н.в.", "2.0 CDI OM654", "170 л.с.", "Дизель", "Задний / Полный / Передний"),
+                      GenerationInfo("Sprinter W901-W905 (Classic)", "1995–2006", "2.2 CDI OM611", "129 л.с.", "Дизель", "Задний"),
+                      GenerationInfo("Vito W447", "2014–н.в.", "2.1 CDI OM651", "136 л.с.", "Дизель", "Задний / Полный"),
+                      GenerationInfo("Vito W639", "2003–2014", "2.2 CDI OM646", "116 л.с.", "Дизель", "Задний")
+                  )
+              ),
+              BrandInfo(
+                  id = "volkswagen",
+                  name = "Volkswagen",
+                  fullName = "Volkswagen Nutzfahrzeuge",
+                  drawableResName = "brand_volkswagen",
+                  generations = listOf(
+                      GenerationInfo("Transporter T6 / T6.1", "2015–2023", "2.0 TDI EA288", "140 л.с.", "Дизель", "Передний / 4Motion"),
+                      GenerationInfo("Transporter T5 / T5 GP", "2003–2015", "1.9 TDI / 2.0 TDI", "102 л.с.", "Дизель", "Передний / 4Motion"),
+                      GenerationInfo("Crafter II", "2016–н.в.", "2.0 TDI EA288", "140 л.с.", "Дизель", "Передний / Задний / 4Motion"),
+                      GenerationInfo("Crafter I", "2006–2016", "2.5 TDI / 2.0 TDI", "109 л.с.", "Дизель", "Задний"),
+                      GenerationInfo("Caddy IV", "2015–2020", "1.6 TDI / 2.0 TDI", "110 л.с.", "Дизель", "Передний")
+                  )
+              ),
+              BrandInfo(
+                  id = "iveco",
+                  name = "IVECO",
+                  fullName = "IVECO Commercial",
+                  drawableResName = "brand_iveco",
+                  generations = listOf(
+                      GenerationInfo("Daily VI", "2014–н.в.", "3.0 HPI F1C", "146 л.с.", "Дизель", "Задний"),
+                      GenerationInfo("Daily V", "2011–2014", "2.3 HPI F1A", "126 л.с.", "Дизель", "Задний"),
+                      GenerationInfo("Daily IV", "2006–2011", "3.0 HPI", "140 л.с.", "Дизель", "Задний")
+                  )
+              ),
+              BrandInfo(
+                  id = "gaz",
+                  name = "ГАЗ",
+                  fullName = "ГАЗ Коммерческие автомобили",
+                  drawableResName = "brand_gaz",
+                  generations = listOf(
+                      GenerationInfo("ГАЗель Next", "2013–н.в.", "Cummins ISF 2.8 / Evotech 2.7", "150 л.с.", "Дизель / Бензин", "Задний"),
+                      GenerationInfo("ГАЗель NN", "2021–н.в.", "Cummins ISF 2.8 (6МКПП)", "149 л.с.", "Дизель", "Задний"),
+                      GenerationInfo("ГАЗель Бизнес", "2010–н.в.", "УМЗ-4216 / Evotech 2.7", "107 л.с.", "Бензин / ГБО", "Задний"),
+                      GenerationInfo("Соболь 4х4 (22177 / 27527)", "2010–н.в.", "Cummins 2.8 / Evotech", "120 л.с.", "Дизель", "Полный 4х4")
+                  )
+              ),
+              BrandInfo(
+                  id = "toyota",
+                  name = "Toyota",
+                  fullName = "Toyota Commercial",
+                  drawableResName = "brand_toyota",
+                  generations = listOf(
+                      GenerationInfo("Hiace H300 (6 пок.)", "2019–н.в.", "2.8 D-4D 1GD-FTV", "150 л.с.", "Дизель", "Задний"),
+                      GenerationInfo("Hiace H200 (5 пок.)", "2004–2019", "2.5 D-4D 2KD-FTV", "102 л.с.", "Дизель", "Задний"),
+                      GenerationInfo("Hilux VIII", "2015–н.в.", "2.4 D-4D 2GD-FTV", "150 л.с.", "Дизель", "Полный 4WD")
+                  )
+              ),
+              BrandInfo(
+                  id = "hyundai",
+                  name = "Hyundai",
+                  fullName = "Hyundai Commercial",
+                  drawableResName = "brand_hyundai",
+                  generations = listOf(
+                      GenerationInfo("H-1 Grand Starex (TQ)", "2007–2021", "2.5 CRDi D4CB", "170 л.с.", "Дизель", "Задний / 4WD"),
+                      GenerationInfo("Porter II", "2004–н.в.", "2.5 CRDi D4CB", "126 л.с.", "Дизель", "Задний"),
+                      GenerationInfo("HD78", "2004–2020", "3.9 D4GA", "140 л.с.", "Дизель", "Задний")
+                  )
+              ),
+              BrandInfo(
+                  id = "kia",
+                  name = "KIA",
+                  fullName = "KIA Commercial",
+                  drawableResName = "brand_kia",
+                  generations = listOf(
+                      GenerationInfo("Bongo III", "2004–н.в.", "2.5 CRDi D4CB", "133 л.с.", "Дизель", "Задний / Полный 4WD"),
+                      GenerationInfo("Carnival IV", "2020–н.в.", "2.2 Smartstream D", "199 л.с.", "Дизель", "Передний")
+                  )
+              )
+          )
 
           class MainActivity : ComponentActivity() {
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
                   setContent {
-                      val navController = rememberNavController()
-                      NavHost(navController = navController, startDestination = "s1") {
-                          composable("s1") { Screen1(navController) }
-                          composable("s2") { Screen2(navController) }
-                          composable("s3") { Screen3(navController) }
-                          composable("s4") { Screen4(navController) }
-                          composable("s5") { Screen5(navController) }
-                          composable("s6") { Screen6(navController) }
-                          composable("s7") { Screen7(navController) }
-                          composable("s8") { Screen8(navController) }
+                      AdeoMobileApp()
+                  }
+              }
+          }
+
+          @Composable
+          fun AdeoMobileApp() {
+              var currentScreen by remember { mutableStateOf<Screen>(Screen.MainCatalog) }
+              var currentTab by remember { mutableStateOf(0) }
+              val favorites = remember { mutableStateListOf<String>() }
+              var cartCount by remember { mutableStateOf(0) }
+
+              BackHandler(enabled = currentScreen !is Screen.MainCatalog) {
+                  currentScreen = when (val s = currentScreen) {
+                      is Screen.BrandGenerations -> Screen.MainCatalog
+                      is Screen.CarSpecs -> Screen.BrandGenerations(s.brand)
+                      is Screen.Categories -> Screen.CarSpecs(s.brand, s.gen)
+                      is Screen.Subcategories -> Screen.Categories(s.brand, s.gen)
+                      is Screen.PartDetail -> Screen.Subcategories(s.brand, s.gen, "Тормозная система")
+                      is Screen.Favorites -> Screen.MainCatalog
+                      else -> Screen.MainCatalog
+                  }
+              }
+
+              Scaffold(
+                  containerColor = BgDark,
+                  bottomBar = {
+                      BottomNavigationBar(
+                          selectedTab = currentTab,
+                          cartCount = cartCount,
+                          onTabSelected = { tab ->
+                              currentTab = tab
+                              when (tab) {
+                                  0 -> currentScreen = Screen.MainCatalog
+                                  2 -> currentScreen = Screen.Favorites
+                              }
+                          }
+                      )
+                  }
+              ) { innerPadding ->
+                  Box(
+                      modifier = Modifier
+                          .fillMaxSize()
+                          .padding(innerPadding)
+                  ) {
+                      when (val s = currentScreen) {
+                          is Screen.MainCatalog -> MainCatalogScreen(
+                              brands = AllBrands,
+                              onBrandClick = { brand ->
+                                  currentScreen = Screen.BrandGenerations(brand)
+                              }
+                          )
+                          is Screen.BrandGenerations -> BrandGenerationsScreen(
+                              brand = s.brand,
+                              onBack = { currentScreen = Screen.MainCatalog },
+                              onGenClick = { gen ->
+                                  currentScreen = Screen.CarSpecs(s.brand, gen)
+                              }
+                          )
+                          is Screen.CarSpecs -> CarSpecsScreen(
+                              brand = s.brand,
+                              gen = s.gen,
+                              onBack = { currentScreen = Screen.BrandGenerations(s.brand) },
+                              onOpenCatalog = {
+                                  currentScreen = Screen.Categories(s.brand, s.gen)
+                              }
+                          )
+                          is Screen.Categories -> CategoriesScreen(
+                              brand = s.brand,
+                              gen = s.gen,
+                              onBack = { currentScreen = Screen.CarSpecs(s.brand, s.gen) },
+                              onCategoryClick = { catName ->
+                                  currentScreen = Screen.Subcategories(s.brand, s.gen, catName)
+                              }
+                          )
+                          is Screen.Subcategories -> SubcategoriesScreen(
+                              brand = s.brand,
+                              gen = s.gen,
+                              category = s.category,
+                              onBack = { currentScreen = Screen.Categories(s.brand, s.gen) },
+                              onSubcategoryClick = { subName ->
+                                  currentScreen = Screen.PartDetail(s.brand, s.gen, subName)
+                              }
+                          )
+                          is Screen.PartDetail -> PartDetailScreen(
+                              brand = s.brand,
+                              gen = s.gen,
+                              partName = s.partName,
+                              isFavorite = favorites.contains(s.partName),
+                              onToggleFavorite = {
+                                  if (favorites.contains(s.partName)) favorites.remove(s.partName)
+                                  else favorites.add(s.partName)
+                              },
+                              onAddToCart = { cartCount++ },
+                              onBack = { currentScreen = Screen.Subcategories(s.brand, s.gen, "Тормозная система") }
+                          )
+                          is Screen.Favorites -> FavoritesScreen(
+                              favorites = favorites,
+                              onBack = { currentScreen = Screen.MainCatalog }
+                          )
+                      }
+                  }
+              }
+          }
+
+          // Главный экран каталога: сетка 12 брендов
+          @Composable
+          fun MainCatalogScreen(
+              brands: List<BrandInfo>,
+              onBrandClick: (BrandInfo) -> Unit
+          ) {
+              val context = LocalContext.current
+              Column(
+                  modifier = Modifier
+                      .fillMaxSize()
+                      .background(BgDark)
+              ) {
+                  // Верхний логотип и поиск
+                  Row(
+                      modifier = Modifier
+                          .fillMaxWidth()
+                          .background(HeaderBg)
+                          .padding(horizontal = 16.dp, vertical = 12.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.SpaceBetween
+                  ) {
+                      Row(verticalAlignment = Alignment.CenterVertically) {
+                          Text(
+                              text = "ADEO",
+                              color = NeonBlueLight,
+                              fontSize = 22.sp,
+                              fontWeight = FontWeight.Black
+                          )
+                          Spacer(modifier = Modifier.width(6.dp))
+                          Text(
+                              text = "PRO",
+                              color = AccentRed,
+                              fontSize = 12.sp,
+                              fontWeight = FontWeight.Bold,
+                              modifier = Modifier
+                                  .background(AccentRed.copy(alpha = 0.2f), RoundedCornerShape(4.dp))
+                                  .padding(horizontal = 4.dp, vertical = 2.dp)
+                          )
+                      }
+                      IconButton(onClick = {}) {
+                          Icon(Icons.Default.Search, contentDescription = "Поиск", tint = NeonBlueLight)
+                      }
+                  }
+
+                  Text(
+                      text = "Каталог коммерческого транспорта",
+                      color = TextMuted,
+                      fontSize = 13.sp,
+                      modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                  )
+
+                  LazyVerticalGrid(
+                      columns = GridCells.Fixed(3),
+                      contentPadding = PaddingValues(8.dp),
+                      modifier = Modifier.fillMaxSize()
+                  ) {
+                      items(brands) { brand ->
+                          BrandGridCard(
+                              brand = brand,
+                              onClick = { onBrandClick(brand) }
+                          )
                       }
                   }
               }
           }
 
           @Composable
-          fun Hotspot(x: Float, y: Float, w: Float, h: Float, onClick: () -> Unit) {
-              BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                  val width = maxWidth * w
-                  val height = maxHeight * h
-                  val offsetX = maxWidth * x
-                  val offsetY = maxHeight * y
-                  Box(
-                      modifier = Modifier
-                          .offset(x = offsetX, y = offsetY)
-                          .size(width, height)
-                          .clickable(
-                              interactionSource = remember { MutableInteractionSource() },
-                              indication = null,
-                              onClick = onClick
+          fun BrandGridCard(brand: BrandInfo, onClick: () -> Unit) {
+              val context = LocalContext.current
+              val resId = remember(brand.drawableResName) {
+                  context.resources.getIdentifier(brand.drawableResName, "drawable", context.packageName)
+              }
+
+              Card(
+                  modifier = Modifier
+                      .padding(5.dp)
+                      .fillMaxWidth()
+                      .height(115.dp)
+                      .clickable { onClick() },
+                  shape = RoundedCornerShape(12.dp),
+                  colors = CardDefaults.cardColors(containerColor = CardBg),
+                  border = BorderStroke(1.dp, CardBorder),
+                  elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+              ) {
+                  Box(modifier = Modifier.fillMaxSize()) {
+                      if (resId != 0) {
+                          Image(
+                              painter = painterResource(id = resId),
+                              contentDescription = brand.name,
+                              modifier = Modifier.fillMaxSize(),
+                              contentScale = ContentScale.Crop
                           )
-                  )
+                      } else {
+                          Box(
+                              modifier = Modifier
+                                  .fillMaxSize()
+                                  .background(
+                                      Brush.verticalGradient(
+                                          colors = listOf(Color(0xFF142440), Color(0xFF081220))
+                                      )
+                                  ),
+                              contentAlignment = Alignment.Center
+                          ) {
+                              Text(
+                                  text = brand.name,
+                                  color = TextWhite,
+                                  fontWeight = FontWeight.Bold,
+                                  fontSize = 15.sp
+                              )
+                          }
+                      }
+
+                      // Градиентная плашка снизу для читаемости
+                      Box(
+                          modifier = Modifier
+                              .fillMaxWidth()
+                              .align(Alignment.BottomCenter)
+                              .background(
+                                  Brush.verticalGradient(
+                                      listOf(Color.Transparent, Color(0xEE030812))
+                                  )
+                              )
+                              .padding(vertical = 4.dp),
+                          contentAlignment = Alignment.Center
+                      ) {
+                          Text(
+                              text = brand.name,
+                              color = TextWhite,
+                              fontWeight = FontWeight.SemiBold,
+                              fontSize = 12.sp,
+                              textAlign = TextAlign.Center
+                          )
+                      }
+                  }
               }
           }
 
+          // Экран поколений выбранного бренда
           @Composable
-          fun ScreenTemplate(drawableId: Int, content: @Composable BoxScope.() -> Unit) {
-              Box(modifier = Modifier.fillMaxSize().background(Color(0xFF090E17))) {
-                  Image(
-                      painter = painterResource(id = drawableId),
-                      contentDescription = null,
+          fun BrandGenerationsScreen(
+              brand: BrandInfo,
+              onBack: () -> Unit,
+              onGenClick: (GenerationInfo) -> Unit
+          ) {
+              Column(
+                  modifier = Modifier
+                      .fillMaxSize()
+                      .background(BgDark)
+              ) {
+                  TopBar(title = brand.fullName, onBack = onBack)
+
+                  Text(
+                      text = "Выберите поколение / модель:",
+                      color = TextMuted,
+                      fontSize = 14.sp,
+                      modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                  )
+
+                  LazyColumn(
                       modifier = Modifier.fillMaxSize(),
-                      contentScale = ContentScale.FillBounds
-                  )
-                  content()
-              }
-          }
-
-          @Composable
-          fun Screen1(nav: NavController) {
-              ScreenTemplate(R.drawable.screen_1) {
-                  Hotspot(0.04f, 0.48f, 0.92f, 0.40f) { nav.navigate("s2") }
-                  Hotspot(0.50f, 0.90f, 0.25f, 0.10f) { nav.navigate("s8") }
-              }
-          }
-
-          @Composable
-          fun Screen2(nav: NavController) {
-              ScreenTemplate(R.drawable.screen_2) {
-                  Hotspot(0.0f, 0.02f, 0.20f, 0.08f) { nav.popBackStack() }
-                  Hotspot(0.04f, 0.12f, 0.92f, 0.70f) { nav.navigate("s3") }
-              }
-          }
-
-          @Composable
-          fun Screen3(nav: NavController) {
-              ScreenTemplate(R.drawable.screen_3) {
-                  Hotspot(0.0f, 0.02f, 0.20f, 0.08f) { nav.popBackStack() }
-                  Hotspot(0.04f, 0.56f, 0.92f, 0.40f) { nav.navigate("s4") }
-              }
-          }
-
-          @Composable
-          fun Screen4(navController: NavController) {
-              ScreenTemplate(R.drawable.screen_4) {
-                  Hotspot(0.0f, 0.02f, 0.20f, 0.08f) { navController.popBackStack() }
-                  Hotspot(0.05f, 0.85f, 0.90f, 0.12f) { navController.navigate("s5") }
-              }
-          }
-
-          @Composable
-          fun Screen5(navController: NavController) {
-              ScreenTemplate(R.drawable.screen_5) {
-                  Hotspot(0.0f, 0.02f, 0.20f, 0.08f) { navController.popBackStack() }
-                  Hotspot(0.04f, 0.14f, 0.92f, 0.75f) { navController.navigate("s6") }
-              }
-          }
-
-          @Composable
-          fun Screen6(navController: NavController) {
-              ScreenTemplate(R.drawable.screen_6) {
-                  Hotspot(0.0f, 0.02f, 0.20f, 0.08f) { navController.popBackStack() }
-                  Hotspot(0.05f, 0.46f, 0.90f, 0.50f) { navController.navigate("s7") }
-              }
-          }
-
-          @Composable
-          fun Screen7(navController: NavController) {
-              ScreenTemplate(R.drawable.screen_7) {
-                  Hotspot(0.0f, 0.02f, 0.20f, 0.08f) { navController.popBackStack() }
-                  Hotspot(0.70f, 0.02f, 0.28f, 0.08f) { navController.navigate("s8") }
-                  Hotspot(0.50f, 0.66f, 0.45f, 0.12f) { navController.navigate("s8") }
-              }
-          }
-
-          @Composable
-          fun Screen8(navController: NavController) {
-              ScreenTemplate(R.drawable.screen_8) {
-                  Hotspot(0.0f, 0.02f, 0.20f, 0.08f) { navController.popBackStack() }
-                  Hotspot(0.05f, 0.90f, 0.25f, 0.10f) { navController.navigate("s1") { popUpTo("s1") { inclusive = true } } }
-              }
-          }
-          EOF
-
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: ADEO-Mobile-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+                      contentPadding = PaddingValues(16.dp),
+                      verticalArrangement = Arrangement.spacedBy(12.dp)
+                  ) {
+                      items(brand.generations) { gen ->
+                          Card(
+                              modifier = Modifier
+                                  .fillMaxWidth()
+                                  .clickable { onGenClick(gen) },
+                              shape = RoundedCornerShape(12.dp),
+                              colors = CardDefaults.cardColors(containerColor = CardBg),
+                              border = BorderStroke(1.dp, CardBorder)
+                          ) {
+                              Row(
+                                  modifier = Modifier
+                                      .fillMaxWidth()
+                                      .padding(16.dp),
+                                  verticalAlignment = Alignment.CenterVertically,
+                                  horizontalArrangement = Arrangement.SpaceBetween
+                              ) {
+                                  Column(modifier = Modifier.weight(1f)) {
+                                      Text(
+                                          text = gen.name,
+                                          color = TextWhite,
+                                          fontSize = 16.sp,
+                                          fontWeight = FontWeight.Bold
+                                      )
+                                      Spacer(modifier = Modifier.height(4.dp))
+                                      Text(
+                                          text = "Годы выпуска: ${gen.years}",
+                                          color = NeonBlueLight,
+                                          fontSize = 13.sp
+                                      )
+                                      Text(
+                                          text = "${gen.engine} (${gen.power})",
+                                          color = TextMuted,
+                                          fontSize = 12.sp
+                                      )
+                                  }
+                                  
