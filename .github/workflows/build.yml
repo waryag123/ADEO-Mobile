@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set up Python
@@ -17,105 +17,97 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install Image Processing Libs
+      - name: Generate Visual Brand Badges
         run: |
-          python -m pip install --upgrade pip
           pip install pillow
-
-      - name: Generate Assets & Slices
-        run: |
           mkdir -p app/src/main/res/drawable
           mkdir -p app/src/main/res/mipmap-xxhdpi
 
           python - << 'EOF'
           import os
-          from PIL import Image, ImageDraw, ImageFont
+          from PIL import Image, ImageDraw
 
-          brands = [
-              "fiat", "peugeot", "citroen",
-              "renault", "ford", "mercedes",
-              "volkswagen", "iveco", "gaz",
-              "toyota", "hyundai", "kia"
+          # Иконка ADEO
+          ic = Image.new("RGBA", (192, 192), (3, 8, 18, 255))
+          d_ic = ImageDraw.Draw(ic)
+          d_ic.rounded_rectangle([(8, 8), (184, 184)], radius=32, fill=(12, 22, 40), outline=(0, 191, 255), width=6)
+          d_ic.text((96, 96), "ADEO", fill=(0, 191, 255), anchor="mm")
+          ic.save("app/src/main/res/mipmap-xxhdpi/ic_launcher.png")
+          ic.save("app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png")
+
+          # 12 брендов коммерческого транспорта
+          brand_data = [
+              ("mercedes", "MERCEDES", "Sprinter / Vito", (0, 120, 255), "star"),
+              ("gaz", "ГАЗ", "Next / NN / Бизнес", (0, 180, 255), "gaz"),
+              ("fiat", "FIAT", "Ducato / Doblo", (180, 20, 40), "fiat"),
+              ("ford", "FORD", "Transit / Custom", (0, 90, 200), "ford"),
+              ("volkswagen", "VOLKSWAGEN", "Transporter / Crafter", (0, 100, 220), "vw"),
+              ("iveco", "IVECO", "Daily Commercial", (20, 100, 240), "iveco"),
+              ("peugeot", "PEUGEOT", "Boxer / Partner", (0, 110, 230), "peugeot"),
+              ("citroen", "CITROEN", "Jumper / Berlingo", (190, 30, 30), "citroen"),
+              ("renault", "RENAULT", "Master / Trafic", (220, 170, 0), "renault"),
+              ("toyota", "TOYOTA", "Hiace / Hilux", (210, 20, 20), "toyota"),
+              ("hyundai", "HYUNDAI", "Starex / Porter", (0, 80, 180), "hyundai"),
+              ("kia", "KIA", "Bongo / Carnival", (180, 20, 20), "kia")
           ]
 
-          # Создаем иконку приложения
-          icon = Image.new("RGBA", (192, 192), (3, 8, 18, 255))
-          d_icon = ImageDraw.Draw(icon)
-          d_icon.rounded_rectangle([(8, 8), (184, 184)], radius=36, fill=(12, 22, 40), outline=(0, 191, 255), width=6)
-          d_icon.text((96, 96), "ADEO", fill=(0, 191, 255), anchor="mm")
-          icon.save("app/src/main/res/mipmap-xxhdpi/ic_launcher.png")
-          icon.save("app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png")
+          for b_id, b_title, b_sub, accent, badge in brand_data:
+              img = Image.new("RGBA", (340, 220), (12, 22, 40, 255))
+              draw = ImageDraw.Draw(img)
 
-          # Ищем изображение коллажа в корне репозитория
-          img_exts = ('.png', '.jpg', '.jpeg', '.webp')
-          found_images = [f for f in os.listdir('.') if f.lower().endswith(img_exts) and not f.startswith('.')]
+              # Фон с неоновой рамкой
+              draw.rounded_rectangle([(4, 4), (336, 216)], radius=18, fill=(10, 18, 32), outline=(24, 40, 68), width=3)
+              draw.rounded_rectangle([(8, 8), (332, 140)], radius=12, fill=(16, 28, 50))
 
-          sliced = False
-          if found_images:
-              target_img = found_images[0]
-              try:
-                  with Image.open(target_img) as img:
-                      W, H = img.size
-                      # Если картинка похожа на сетку 4x3 или горизонтальный коллаж
-                      cols, rows = 3, 4
-                      cell_w = W / cols
-                      cell_h = H / rows
-                      idx = 0
-                      for r in range(rows):
-                          for c in range(cols):
-                              if idx < len(brands):
-                                  box = (int(c * cell_w), int(r * cell_h), int((c + 1) * cell_w), int((r + 1) * cell_h))
-                                  crop = img.crop(box)
-                                  crop.save(f"app/src/main/res/drawable/brand_{brands[idx]}.png")
-                                  idx += 1
-                      sliced = True
-                      print("Collage successfully sliced into 12 brand cards.")
-              except Exception as e:
-                  print(f"Error slicing collage: {e}")
+              # Отрисовка символа марки
+              if badge == "star":
+                  draw.ellipse([(140, 30), (200, 90)], outline=(200, 220, 255), width=3)
+                  draw.line([(170, 35), (170, 85)], fill=(200, 220, 255), width=3)
+                  draw.line([(170, 60), (145, 75)], fill=(200, 220, 255), width=3)
+                  draw.line([(170, 60), (195, 75)], fill=(200, 220, 255), width=3)
+              elif badge == "fiat":
+                  draw.rounded_rectangle([(130, 42), (210, 82)], radius=10, fill=(160, 20, 35), outline=(255, 255, 255), width=2)
+                  draw.text((170, 62), "FIAT", fill=(255, 255, 255), anchor="mm")
+              elif badge == "gaz":
+                  draw.rounded_rectangle([(130, 42), (210, 82)], radius=8, outline=(0, 180, 255), width=2)
+                  draw.text((170, 62), "Г А З", fill=(0, 180, 255), anchor="mm")
+              elif badge == "ford":
+                  draw.ellipse([(130, 42), (210, 82)], fill=(0, 70, 170), outline=(255, 255, 255), width=2)
+                  draw.text((170, 62), "Ford", fill=(255, 255, 255), anchor="mm")
+              elif badge == "vw":
+                  draw.ellipse([(140, 32), (200, 92)], outline=(0, 120, 255), width=3)
+                  draw.text((170, 62), "W", fill=(255, 255, 255), anchor="mm")
+              elif badge == "citroen":
+                  draw.line([(150, 55), (170, 40), (190, 55)], fill=(220, 40, 40), width=4)
+                  draw.line([(150, 75), (170, 60), (190, 75)], fill=(220, 40, 40), width=4)
+              elif badge == "renault":
+                  draw.polygon([(170, 32), (195, 62), (170, 92), (145, 62)], outline=(240, 190, 0), width=3)
+              else:
+                  draw.rounded_rectangle([(125, 42), (215, 82)], radius=8, fill=(24, 42, 72), outline=accent, width=2)
+                  draw.text((170, 62), b_title[:6], fill=(255, 255, 255), anchor="mm")
 
-          # Запасной генератор четких брендовых карточек
-          if not sliced:
-              print("Generating standard vector-like brand badges...")
-              names = [
-                  "FIAT", "PEUGEOT", "CITROEN",
-                  "RENAULT", "FORD", "MERCEDES",
-                  "VOLKSWAGEN", "IVECO", "GAZ",
-                  "TOYOTA", "HYUNDAI", "KIA"
-              ]
-              for brand_id, b_name in zip(brands, names):
-                  card = Image.new("RGBA", (320, 200), (12, 22, 40, 255))
-                  d = ImageDraw.Draw(card)
-                  d.rounded_rectangle([(4, 4), (316, 196)], radius=18, outline=(0, 119, 255), width=3)
-                  d.rectangle([(4, 150), (316, 196)], fill=(20, 36, 64))
-                  d.text((160, 90), b_name, fill=(255, 255, 255), anchor="mm")
-                  card.save(f"app/src/main/res/drawable/brand_{brand_id}.png")
+              # Плашка с названием
+              draw.rectangle([(4, 142), (336, 216)], fill=(8, 14, 26))
+              draw.line([(4, 142), (336, 142)], fill=(0, 119, 255), width=2)
+              draw.text((170, 168), b_title, fill=(255, 255, 255), anchor="mm")
+              draw.text((170, 194), b_sub, fill=(140, 160, 186), anchor="mm")
+
+              img.save(f"app/src/main/res/drawable/brand_{b_id}.png")
           EOF
 
-      - name: Scaffold Project Files
+      - name: Scaffold Android App Structure
         run: |
-          mkdir -p gradle
           mkdir -p app/src/main/java/com/adeo/mobile
-
           cat << 'EOF' > gradle.properties
           org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m
           android.useAndroidX=true
-          kotlin.code.style=official
           EOF
 
           cat << 'EOF' > settings.gradle.kts
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement {
               repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
+              repositories { google(); mavenCentral() }
           }
           rootProject.name = "AdeoMobile"
           include(":app")
@@ -133,11 +125,9 @@ jobs:
               id("com.android.application")
               id("org.jetbrains.kotlin.android")
           }
-
           android {
               namespace = "com.adeo.mobile"
               compileSdk = 34
-
               defaultConfig {
                   applicationId = "com.adeo.mobile"
                   minSdk = 26
@@ -145,34 +135,22 @@ jobs:
                   versionCode = 1
                   versionName = "1.0"
               }
-
-              buildFeatures {
-                  compose = true
-              }
-
-              composeOptions {
-                  kotlinCompilerExtensionVersion = "1.5.8"
-              }
-
+              buildFeatures { compose = true }
+              composeOptions { kotlinCompilerExtensionVersion = "1.5.8" }
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
               }
-
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
+              kotlinOptions { jvmTarget = "17" }
           }
-
           dependencies {
-              val composeBom = platform("androidx.compose:compose-bom:2024.02.00")
-              implementation(composeBom)
+              val bom = platform("androidx.compose:compose-bom:2024.02.00")
+              implementation(bom)
               implementation("androidx.core:core-ktx:1.12.0")
               implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
               implementation("androidx.activity:activity-compose:1.8.2")
               implementation("androidx.compose.ui:ui")
               implementation("androidx.compose.ui:ui-graphics")
-              implementation("androidx.compose.ui:ui-tooling-preview")
               implementation("androidx.compose.material3:material3")
               implementation("androidx.compose.material:material-icons-extended")
           }
@@ -182,16 +160,11 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <application
-                  android:allowBackup="true"
                   android:icon="@mipmap/ic_launcher"
                   android:label="ADEO Mobile"
                   android:roundIcon="@mipmap/ic_launcher_round"
-                  android:supportsRtl="true"
                   android:theme="@android:style/Theme.Material.NoActionBar">
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true"
-                      android:screenOrientation="portrait">
+                  <activity android:name=".MainActivity" android:exported="true">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
@@ -213,7 +186,7 @@ jobs:
           import androidx.compose.foundation.BorderStroke
           import androidx.compose.foundation.Image
           import androidx.compose.foundation.background
-          import androidx.compose.foundation.clickable
+          import androidx.compose.foundation.border
           import androidx.compose.foundation.layout.*
           import androidx.compose.foundation.lazy.LazyColumn
           import androidx.compose.foundation.lazy.grid.GridCells
@@ -227,505 +200,174 @@ jobs:
           import androidx.compose.runtime.*
           import androidx.compose.ui.Alignment
           import androidx.compose.ui.Modifier
-          import androidx.compose.ui.draw.clip
-          import androidx.compose.ui.graphics.Brush
           import androidx.compose.ui.graphics.Color
           import androidx.compose.ui.layout.ContentScale
           import androidx.compose.ui.platform.LocalContext
           import androidx.compose.ui.res.painterResource
           import androidx.compose.ui.text.font.FontWeight
           import androidx.compose.ui.text.style.TextAlign
-          import androidx.compose.ui.text.style.TextOverflow
           import androidx.compose.ui.unit.dp
           import androidx.compose.ui.unit.sp
 
-          // Цветовая палитра ADEO Mobile
           val BgDark = Color(0xFF030812)
           val HeaderBg = Color(0xFF071120)
           val CardBg = Color(0xFF0C1628)
-          val CardBorder = Color(0xFF182844)
+          val CardBorder = Color(0xFF1E3252)
           val NeonBlue = Color(0xFF0077FF)
           val NeonBlueLight = Color(0xFF00BFFF)
-          val AccentRed = Color(0xFFFF2222)
           val TextWhite = Color(0xFFFFFFFF)
           val TextMuted = Color(0xFF8CA0BA)
-          val GreenStock = Color(0xFF00D26A)
+          val GreenOk = Color(0xFF00D26A)
 
-          data class GenerationInfo(
-              val name: String,
-              val years: String,
-              val engine: String,
-              val power: String,
-              val fuel: String,
-              val drive: String
-          )
-
-          data class BrandInfo(
-              val id: String,
-              val name: String,
-              val fullName: String,
-              val drawableResName: String,
-              val generations: List<GenerationInfo>
-          )
+          data class Gen(val name: String, val years: String, val motor: String, val power: String)
+          data class Brand(val id: String, val name: String, val full: String, val gens: List<Gen>)
 
           sealed class Screen {
-              object MainCatalog : Screen()
-              data class BrandGenerations(val brand: BrandInfo) : Screen()
-              data class CarSpecs(val brand: BrandInfo, val gen: GenerationInfo) : Screen()
-              data class Categories(val brand: BrandInfo, val gen: GenerationInfo) : Screen()
-              data class Subcategories(val brand: BrandInfo, val gen: GenerationInfo, val category: String) : Screen()
-              data class PartDetail(val brand: BrandInfo, val gen: GenerationInfo, val partName: String) : Screen()
-              object Favorites : Screen()
+              object Main : Screen()
+              data class Gens(val b: Brand) : Screen()
+              data class Specs(val b: Brand, val g: Gen) : Screen()
+              data class Cats(val b: Brand, val g: Gen) : Screen()
+              data class Subs(val b: Brand, val g: Gen, val c: String) : Screen()
+              data class Detail(val b: Brand, val g: Gen, val part: String) : Screen()
           }
 
-          val AllBrands: List<BrandInfo> = listOf(
-              BrandInfo(
-                  id = "fiat",
-                  name = "FIAT",
-                  fullName = "FIAT Professional",
-                  drawableResName = "brand_fiat",
-                  generations = listOf(
-                      GenerationInfo("Ducato 244 (Елабуга)", "2002–2006 (до 2011 в РФ)", "2.3 JTD F1AE", "110 л.с.", "Дизель", "Передний"),
-                      GenerationInfo("Ducato 250", "2006–2014", "2.3 Multijet", "120 л.с.", "Дизель", "Передний"),
-                      GenerationInfo("Ducato 290 Рестайлинг", "2014–н.в.", "2.3 Multijet II", "130 л.с.", "Дизель", "Передний"),
-                      GenerationInfo("Doblo Cargo II", "2010–2022", "1.4 Fire / 1.3 MultiJet", "95 л.с.", "Бензин / Дизель", "Передний"),
-                      GenerationInfo("Scudo II", "2007–2016", "2.0 MultiJet", "120 л.с.", "Дизель", "Передний")
-                  )
-              ),
-              BrandInfo(
-                  id = "peugeot",
-                  name = "Peugeot",
-                  fullName = "Peugeot Commercial",
-                  drawableResName = "brand_peugeot",
-                  generations = listOf(
-                      GenerationInfo("Boxer III Рестайлинг", "2014–н.в.", "2.2 HDi Puma", "130 л.с.", "Дизель", "Передний"),
-                      GenerationInfo("Boxer III", "2006–2014", "2.2 HDi Puma", "120 л.с.", "Дизель", "Передний"),
-                      GenerationInfo("Partner Tepee / B9", "2008–2018", "1.6 HDi", "90 л.с.", "Дизель", "Передний"),
-                      GenerationInfo("Expert II", "2007–2016", "2.0 HDi", "120 л.с.", "Дизель", "Передний")
-                  )
-              ),
-              BrandInfo(
-                  id = "citroen",
-                  name = "Citroën",
-                  fullName = "Citroën Commercial",
-                  drawableResName = "brand_citroen",
-                  generations = listOf(
-                      GenerationInfo("Jumper III Рестайлинг", "2014–н.в.", "2.2 HDi", "130 л.с.", "Дизель", "Передний"),
-                      GenerationInfo("Jumper II", "2006–2014", "2.2 HDi", "120 л.с.", "Дизель", "Передний"),
-                      GenerationInfo("Berlingo II (B9)", "2008–2018", "1.6 HDi", "92 л.с.", "Дизель", "Передний")
-                  )
-              ),
-              BrandInfo(
-                  id = "renault",
-                  name = "Renault",
-                  fullName = "Renault Pro+",
-                  drawableResName = "brand_renault",
-                  generations = listOf(
-                      GenerationInfo("Master III", "2010–н.в.", "2.3 dCi M9T", "125 л.с.", "Дизель", "Передний / Задний"),
-                      GenerationInfo("Trafic III", "2014–н.в.", "1.6 dCi Energy", "120 л.с.", "Дизель", "Передний"),
-                      GenerationInfo("Kangoo II", "2008–2021", "1.5 dCi K9K", "86 л.с.", "Дизель", "Передний")
-                  )
-              ),
-              BrandInfo(
-                  id = "ford",
-                  name = "Ford",
-                  fullName = "Ford Transit / Commercial",
-                  drawableResName = "brand_ford",
-                  generations = listOf(
-                      GenerationInfo("Transit Custom", "2012–2023", "2.0 EcoBlue / 2.2 TDCi", "130 л.с.", "Дизель", "Передний"),
-                      GenerationInfo("Transit V363 (7 пок.)", "2014–н.в.", "2.2 TDCi Duratorq", "125 л.с.", "Дизель", "Задний / Полный / Передний"),
-                      GenerationInfo("Transit V347/V348 (6 пок.)", "2006–2014", "2.2 TDCi", "115 л.с.", "Дизель", "Передний / Задний"),
-                      GenerationInfo("Tourneo Connect II", "2013–2022", "1.5 TDCi", "120 л.с.", "Дизель", "Передний")
-                  )
-              ),
-              BrandInfo(
-                  id = "mercedes",
-                  name = "Mercedes-Benz",
-                  fullName = "Mercedes-Benz Vans",
-                  drawableResName = "brand_mercedes",
-                  generations = listOf(
-                      GenerationInfo("Sprinter W906", "2006–2018", "2.1 CDI OM651", "163 л.с.", "Дизель", "Задний / Полный"),
-                      GenerationInfo("Sprinter W907 / W910", "2018–н.в.", "2.0 CDI OM654", "170 л.с.", "Дизель", "Задний / Полный / Передний"),
-                      GenerationInfo("Sprinter W901-W905 (Classic)", "1995–2006", "2.2 CDI OM611", "129 л.с.", "Дизель", "Задний"),
-                      GenerationInfo("Vito W447", "2014–н.в.", "2.1 CDI OM651", "136 л.с.", "Дизель", "Задний / Полный"),
-                      GenerationInfo("Vito W639", "2003–2014", "2.2 CDI OM646", "116 л.с.", "Дизель", "Задний")
-                  )
-              ),
-              BrandInfo(
-                  id = "volkswagen",
-                  name = "Volkswagen",
-                  fullName = "Volkswagen Nutzfahrzeuge",
-                  drawableResName = "brand_volkswagen",
-                  generations = listOf(
-                      GenerationInfo("Transporter T6 / T6.1", "2015–2023", "2.0 TDI EA288", "140 л.с.", "Дизель", "Передний / 4Motion"),
-                      GenerationInfo("Transporter T5 / T5 GP", "2003–2015", "1.9 TDI / 2.0 TDI", "102 л.с.", "Дизель", "Передний / 4Motion"),
-                      GenerationInfo("Crafter II", "2016–н.в.", "2.0 TDI EA288", "140 л.с.", "Дизель", "Передний / Задний / 4Motion"),
-                      GenerationInfo("Crafter I", "2006–2016", "2.5 TDI / 2.0 TDI", "109 л.с.", "Дизель", "Задний"),
-                      GenerationInfo("Caddy IV", "2015–2020", "1.6 TDI / 2.0 TDI", "110 л.с.", "Дизель", "Передний")
-                  )
-              ),
-              BrandInfo(
-                  id = "iveco",
-                  name = "IVECO",
-                  fullName = "IVECO Commercial",
-                  drawableResName = "brand_iveco",
-                  generations = listOf(
-                      GenerationInfo("Daily VI", "2014–н.в.", "3.0 HPI F1C", "146 л.с.", "Дизель", "Задний"),
-                      GenerationInfo("Daily V", "2011–2014", "2.3 HPI F1A", "126 л.с.", "Дизель", "Задний"),
-                      GenerationInfo("Daily IV", "2006–2011", "3.0 HPI", "140 л.с.", "Дизель", "Задний")
-                  )
-              ),
-              BrandInfo(
-                  id = "gaz",
-                  name = "ГАЗ",
-                  fullName = "ГАЗ Коммерческие автомобили",
-                  drawableResName = "brand_gaz",
-                  generations = listOf(
-                      GenerationInfo("ГАЗель Next", "2013–н.в.", "Cummins ISF 2.8 / Evotech 2.7", "150 л.с.", "Дизель / Бензин", "Задний"),
-                      GenerationInfo("ГАЗель NN", "2021–н.в.", "Cummins ISF 2.8 (6МКПП)", "149 л.с.", "Дизель", "Задний"),
-                      GenerationInfo("ГАЗель Бизнес", "2010–н.в.", "УМЗ-4216 / Evotech 2.7", "107 л.с.", "Бензин / ГБО", "Задний"),
-                      GenerationInfo("Соболь 4х4 (22177 / 27527)", "2010–н.в.", "Cummins 2.8 / Evotech", "120 л.с.", "Дизель", "Полный 4х4")
-                  )
-              ),
-              BrandInfo(
-                  id = "toyota",
-                  name = "Toyota",
-                  fullName = "Toyota Commercial",
-                  drawableResName = "brand_toyota",
-                  generations = listOf(
-                      GenerationInfo("Hiace H300 (6 пок.)", "2019–н.в.", "2.8 D-4D 1GD-FTV", "150 л.с.", "Дизель", "Задний"),
-                      GenerationInfo("Hiace H200 (5 пок.)", "2004–2019", "2.5 D-4D 2KD-FTV", "102 л.с.", "Дизель", "Задний"),
-                      GenerationInfo("Hilux VIII", "2015–н.в.", "2.4 D-4D 2GD-FTV", "150 л.с.", "Дизель", "Полный 4WD")
-                  )
-              ),
-              BrandInfo(
-                  id = "hyundai",
-                  name = "Hyundai",
-                  fullName = "Hyundai Commercial",
-                  drawableResName = "brand_hyundai",
-                  generations = listOf(
-                      GenerationInfo("H-1 Grand Starex (TQ)", "2007–2021", "2.5 CRDi D4CB", "170 л.с.", "Дизель", "Задний / 4WD"),
-                      GenerationInfo("Porter II", "2004–н.в.", "2.5 CRDi D4CB", "126 л.с.", "Дизель", "Задний"),
-                      GenerationInfo("HD78", "2004–2020", "3.9 D4GA", "140 л.с.", "Дизель", "Задний")
-                  )
-              ),
-              BrandInfo(
-                  id = "kia",
-                  name = "KIA",
-                  fullName = "KIA Commercial",
-                  drawableResName = "brand_kia",
-                  generations = listOf(
-                      GenerationInfo("Bongo III", "2004–н.в.", "2.5 CRDi D4CB", "133 л.с.", "Дизель", "Задний / Полный 4WD"),
-                      GenerationInfo("Carnival IV", "2020–н.в.", "2.2 Smartstream D", "199 л.с.", "Дизель", "Передний")
-                  )
-              )
+          val Catalog = listOf(
+              Brand("mercedes", "Mercedes-Benz", "Mercedes-Benz Vans", listOf(
+                  Gen("Sprinter W906", "2006–2018", "2.1 CDI OM651", "163 л.с."),
+                  Gen("Sprinter W907 / W910", "2018–н.в.", "2.0 CDI OM654", "170 л.с."),
+                  Gen("Sprinter W901-W905 (Classic)", "1995–2006", "2.2 CDI OM611", "129 л.с."),
+                  Gen("Vito W447", "2014–н.в.", "2.1 CDI OM651", "136 л.с."),
+                  Gen("Vito W639", "2003–2014", "2.2 CDI OM646", "116 л.с.")
+              )),
+              Brand("gaz", "ГАЗ", "ГАЗ Коммерческие автомобили", listOf(
+                  Gen("ГАЗель Next", "2013–н.в.", "Cummins ISF 2.8 / Evotech", "150 л.с."),
+                  Gen("ГАЗель NN", "2021–н.в.", "Cummins ISF 2.8 6МКПП", "149 л.с."),
+                  Gen("ГАЗель Бизнес", "2010–н.в.", "УМЗ-4216 / Evotech 2.7", "107 л.с."),
+                  Gen("Соболь 4х4", "2010–н.в.", "Cummins 2.8 / Evotech", "120 л.с.")
+              )),
+              Brand("fiat", "FIAT", "FIAT Professional", listOf(
+                  Gen("Ducato 244 (Елабуга)", "2002–2011", "2.3 JTD F1AE", "110 л.с."),
+                  Gen("Ducato 250", "2006–2014", "2.3 Multijet", "120 л.с."),
+                  Gen("Ducato 290 Рестайлинг", "2014–н.в.", "2.3 Multijet II", "130 л.с."),
+                  Gen("Doblo Cargo II", "2010–2022", "1.3 MultiJet", "95 л.с.")
+              )),
+              Brand("ford", "Ford", "Ford Transit Commercial", listOf(
+                  Gen("Transit Custom", "2012–2023", "2.0 EcoBlue / 2.2 TDCi", "130 л.с."),
+                  Gen("Transit V363 (7 пок.)", "2014–н.в.", "2.2 TDCi Duratorq", "125 л.с."),
+                  Gen("Transit V347/V348", "2006–2014", "2.2 TDCi", "115 л.с.")
+              )),
+              Brand("volkswagen", "Volkswagen", "Volkswagen Nutzfahrzeuge", listOf(
+                  Gen("Transporter T6 / T6.1", "2015–2023", "2.0 TDI EA288", "140 л.с."),
+                  Gen("Transporter T5 / GP", "2003–2015", "1.9 TDI / 2.0 TDI", "102 л.с."),
+                  Gen("Crafter II", "2016–н.в.", "2.0 TDI EA288", "140 л.с."),
+                  Gen("Crafter I", "2006–2016", "2.5 TDI / 2.0 TDI", "109 л.с.")
+              )),
+              Brand("iveco", "IVECO", "IVECO Daily", listOf(
+                  Gen("Daily VI", "2014–н.в.", "3.0 HPI F1C", "146 л.с."),
+                  Gen("Daily V", "2011–2014", "2.3 HPI F1A", "126 л.с."),
+                  Gen("Daily IV", "2006–2011", "3.0 HPI", "140 л.с.")
+              )),
+              Brand("peugeot", "Peugeot", "Peugeot Commercial", listOf(
+                  Gen("Boxer III Рестайлинг", "2014–н.в.", "2.2 HDi Puma", "130 л.с."),
+                  Gen("Boxer III", "2006–2014", "2.2 HDi", "120 л.с."),
+                  Gen("Partner Tepee", "2008–2018", "1.6 HDi", "90 л.с.")
+              )),
+              Brand("citroen", "Citroën", "Citroën Commercial", listOf(
+                  Gen("Jumper III Рестайлинг", "2014–н.в.", "2.2 HDi", "130 л.с."),
+                  Gen("Jumper II", "2006–2014", "2.2 HDi", "120 л.с."),
+                  Gen("Berlingo II", "2008–2018", "1.6 HDi", "92 л.с.")
+              )),
+              Brand("renault", "Renault", "Renault Pro+", listOf(
+                  Gen("Master III", "2010–н.в.", "2.3 dCi M9T", "125 л.с."),
+                  Gen("Trafic III", "2014–н.в.", "1.6 dCi Energy", "120 л.с."),
+                  Gen("Kangoo II", "2008–2021", "1.5 dCi K9K", "86 л.с.")
+              )),
+              Brand("toyota", "Toyota", "Toyota Commercial", listOf(
+                  Gen("Hiace H300 (6 пок.)", "2019–н.в.", "2.8 D-4D 1GD", "150 л.с."),
+                  Gen("Hiace H200 (5 пок.)", "2004–2019", "2.5 D-4D 2KD", "102 л.с."),
+                  Gen("Hilux VIII", "2015–н.в.", "2.4 D-4D 2GD", "150 л.с.")
+              )),
+              Brand("hyundai", "Hyundai", "Hyundai Commercial", listOf(
+                  Gen("H-1 Grand Starex", "2007–2021", "2.5 CRDi D4CB", "170 л.с."),
+                  Gen("Porter II", "2004–н.в.", "2.5 CRDi", "126 л.с."),
+                  Gen("HD78", "2004–2020", "3.9 D4GA", "140 л.с.")
+              )),
+              Brand("kia", "KIA", "KIA Commercial", listOf(
+                  Gen("Bongo III", "2004–н.в.", "2.5 CRDi D4CB", "133 л.с."),
+                  Gen("Carnival IV", "2020–н.в.", "2.2 Smartstream D", "199 л.с.")
+              ))
           )
 
           class MainActivity : ComponentActivity() {
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
                   setContent {
-                      AdeoMobileApp()
-                  }
-              }
-          }
+                      var screen by remember { mutableStateOf<Screen>(Screen.Main) }
+                      var cartCount by remember { mutableStateOf(0) }
 
-          @Composable
-          fun AdeoMobileApp() {
-              var currentScreen by remember { mutableStateOf<Screen>(Screen.MainCatalog) }
-              var currentTab by remember { mutableStateOf(0) }
-              val favorites = remember { mutableStateListOf<String>() }
-              var cartCount by remember { mutableStateOf(0) }
+                      BackHandler(enabled = screen !is Screen.Main) {
+                          screen = when (val s = screen) {
+                              is Screen.Gens -> Screen.Main
+                              is Screen.Specs -> Screen.Gens(s.b)
+                              is Screen.Cats -> Screen.Specs(s.b, s.g)
+                              is Screen.Subs -> Screen.Cats(s.b, s.g)
+                              is Screen.Detail -> Screen.Subs(s.b, s.g, "Тормозная система")
+                              else -> Screen.Main
+                          }
+                      }
 
-              BackHandler(enabled = currentScreen !is Screen.MainCatalog) {
-                  currentScreen = when (val s = currentScreen) {
-                      is Screen.BrandGenerations -> Screen.MainCatalog
-                      is Screen.CarSpecs -> Screen.BrandGenerations(s.brand)
-                      is Screen.Categories -> Screen.CarSpecs(s.brand, s.gen)
-                      is Screen.Subcategories -> Screen.Categories(s.brand, s.gen)
-                      is Screen.PartDetail -> Screen.Subcategories(s.brand, s.gen, "Тормозная система")
-                      is Screen.Favorites -> Screen.MainCatalog
-                      else -> Screen.MainCatalog
-                  }
-              }
-
-              Scaffold(
-                  containerColor = BgDark,
-                  bottomBar = {
-                      BottomNavigationBar(
-                          selectedTab = currentTab,
-                          cartCount = cartCount,
-                          onTabSelected = { tab ->
-                              currentTab = tab
-                              when (tab) {
-                                  0 -> currentScreen = Screen.MainCatalog
-                                  2 -> currentScreen = Screen.Favorites
+                      Scaffold(
+                          containerColor = BgDark,
+                          bottomBar = {
+                              NavigationBar(containerColor = HeaderBg) {
+                                  listOf(
+                                      "Главная" to Icons.Default.Home,
+                                      "Мой авто" to Icons.Default.DirectionsCar,
+                                      "Избранное" to Icons.Default.Favorite,
+                                      "Корзина" to Icons.Default.ShoppingCart,
+                                      "Каталог" to Icons.Default.List,
+                                      "Настройки" to Icons.Default.Settings
+                                  ).forEachIndexed { i, pair ->
+                                      NavigationBarItem(
+                                          selected = (i == 0 && screen is Screen.Main),
+                                          onClick = { if (i == 0) screen = Screen.Main },
+                                          icon = {
+                                              if (i == 3 && cartCount > 0) {
+                                                  BadgedBox(badge = { Badge { Text("$cartCount") } }) {
+                                                      Icon(pair.second, contentDescription = pair.first)
+                                                  }
+                                              } else {
+                                                  Icon(pair.second, contentDescription = pair.first, tint = if (i == 0 && screen is Screen.Main) NeonBlueLight else Color(0xFF6B809E))
+                                              }
+                                          },
+                                          label = { Text(pair.first, fontSize = 10.sp, color = if (i == 0 && screen is Screen.Main) NeonBlueLight else Color(0xFF6B809E)) }
+                                      )
+                                  }
                               }
                           }
-                      )
-                  }
-              ) { innerPadding ->
-                  Box(
-                      modifier = Modifier
-                          .fillMaxSize()
-                          .padding(innerPadding)
-                  ) {
-                      when (val s = currentScreen) {
-                          is Screen.MainCatalog -> MainCatalogScreen(
-                              brands = AllBrands,
-                              onBrandClick = { brand ->
-                                  currentScreen = Screen.BrandGenerations(brand)
+                      ) { pad ->
+                          Box(modifier = Modifier.fillMaxSize().padding(pad)) {
+                              when (val s = screen) {
+                                  is Screen.Main -> MainScreen(onBrand = { screen = Screen.Gens(it) })
+                                  is Screen.Gens -> GensScreen(s.b, onBack = { screen = Screen.Main }, onSelect = { screen = Screen.Specs(s.b, it) })
+                                  is Screen.Specs -> SpecsScreen(s.b, s.g, onBack = { screen = Screen.Gens(s.b) }, onOpen = { screen = Screen.Cats(s.b, s.g) })
+                                  is Screen.Cats -> CatsScreen(s.b, s.g, onBack = { screen = Screen.Specs(s.b, s.g) }, onSelect = { screen = Screen.Subs(s.b, s.g, it) })
+                                  is Screen.Subs -> SubsScreen(s.b, s.g, s.c, onBack = { screen = Screen.Cats(s.b, s.g) }, onSelect = { screen = Screen.Detail(s.b, s.g, it) })
+                                  is Screen.Detail -> DetailScreen(s.b, s.g, s.part, onBack = { screen = Screen.Subs(s.b, s.g, "Тормозная система") }, onAdd = { cartCount++ })
                               }
-                          )
-                          is Screen.BrandGenerations -> BrandGenerationsScreen(
-                              brand = s.brand,
-                              onBack = { currentScreen = Screen.MainCatalog },
-                              onGenClick = { gen ->
-                                  currentScreen = Screen.CarSpecs(s.brand, gen)
-                              }
-                          )
-                          is Screen.CarSpecs -> CarSpecsScreen(
-                              brand = s.brand,
-                              gen = s.gen,
-                              onBack = { currentScreen = Screen.BrandGenerations(s.brand) },
-                              onOpenCatalog = {
-                                  currentScreen = Screen.Categories(s.brand, s.gen)
-                              }
-                          )
-                          is Screen.Categories -> CategoriesScreen(
-                              brand = s.brand,
-                              gen = s.gen,
-                              onBack = { currentScreen = Screen.CarSpecs(s.brand, s.gen) },
-                              onCategoryClick = { catName ->
-                                  currentScreen = Screen.Subcategories(s.brand, s.gen, catName)
-                              }
-                          )
-                          is Screen.Subcategories -> SubcategoriesScreen(
-                              brand = s.brand,
-                              gen = s.gen,
-                              category = s.category,
-                              onBack = { currentScreen = Screen.Categories(s.brand, s.gen) },
-                              onSubcategoryClick = { subName ->
-                                  currentScreen = Screen.PartDetail(s.brand, s.gen, subName)
-                              }
-                          )
-                          is Screen.PartDetail -> PartDetailScreen(
-                              brand = s.brand,
-                              gen = s.gen,
-                              partName = s.partName,
-                              isFavorite = favorites.contains(s.partName),
-                              onToggleFavorite = {
-                                  if (favorites.contains(s.partName)) favorites.remove(s.partName)
-                                  else favorites.add(s.partName)
-                              },
-                              onAddToCart = { cartCount++ },
-                              onBack = { currentScreen = Screen.Subcategories(s.brand, s.gen, "Тормозная система") }
-                          )
-                          is Screen.Favorites -> FavoritesScreen(
-                              favorites = favorites,
-                              onBack = { currentScreen = Screen.MainCatalog }
-                          )
+                          }
                       }
                   }
               }
           }
 
-          // Главный экран каталога: сетка 12 брендов
           @Composable
-          fun MainCatalogScreen(
-              brands: List<BrandInfo>,
-              onBrandClick: (BrandInfo) -> Unit
-          ) {
-              val context = LocalContext.current
-              Column(
-                  modifier = Modifier
-                      .fillMaxSize()
-                      .background(BgDark)
-              ) {
-                  // Верхний логотип и поиск
+          fun MainScreen(onBrand: (Brand) -> Unit) {
+              val ctx = LocalContext.current
+              Column(Modifier.fillMaxSize()) {
                   Row(
-                      modifier = Modifier
-                          .fillMaxWidth()
-                          .background(HeaderBg)
-                          .padding(horizontal = 16.dp, vertical = 12.dp),
+                      Modifier.fillMaxWidth().background(HeaderBg).padding(16.dp, 12.dp),
                       verticalAlignment = Alignment.CenterVertically,
                       horizontalArrangement = Arrangement.SpaceBetween
                   ) {
-                      Row(verticalAlignment = Alignment.CenterVertically) {
-                          Text(
-                              text = "ADEO",
-                              color = NeonBlueLight,
-                              fontSize = 22.sp,
-                              fontWeight = FontWeight.Black
-                          )
-                          Spacer(modifier = Modifier.width(6.dp))
-                          Text(
-                              text = "PRO",
-                              color = AccentRed,
-                              fontSize = 12.sp,
-                              fontWeight = FontWeight.Bold,
-                              modifier = Modifier
-                                  .background(AccentRed.copy(alpha = 0.2f), RoundedCornerShape(4.dp))
-                                  .padding(horizontal = 4.dp, vertical = 2.dp)
-                          )
-                      }
-                      IconButton(onClick = {}) {
-                          Icon(Icons.Default.Search, contentDescription = "Поиск", tint = NeonBlueLight)
-                      }
-                  }
-
-                  Text(
-                      text = "Каталог коммерческого транспорта",
-                      color = TextMuted,
-                      fontSize = 13.sp,
-                      modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                  )
-
-                  LazyVerticalGrid(
-                      columns = GridCells.Fixed(3),
-                      contentPadding = PaddingValues(8.dp),
-                      modifier = Modifier.fillMaxSize()
-                  ) {
-                      items(brands) { brand ->
-                          BrandGridCard(
-                              brand = brand,
-                              onClick = { onBrandClick(brand) }
-                          )
-                      }
-                  }
-              }
-          }
-
-          @Composable
-          fun BrandGridCard(brand: BrandInfo, onClick: () -> Unit) {
-              val context = LocalContext.current
-              val resId = remember(brand.drawableResName) {
-                  context.resources.getIdentifier(brand.drawableResName, "drawable", context.packageName)
-              }
-
-              Card(
-                  modifier = Modifier
-                      .padding(5.dp)
-                      .fillMaxWidth()
-                      .height(115.dp)
-                      .clickable { onClick() },
-                  shape = RoundedCornerShape(12.dp),
-                  colors = CardDefaults.cardColors(containerColor = CardBg),
-                  border = BorderStroke(1.dp, CardBorder),
-                  elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-              ) {
-                  Box(modifier = Modifier.fillMaxSize()) {
-                      if (resId != 0) {
-                          Image(
-                              painter = painterResource(id = resId),
-                              contentDescription = brand.name,
-                              modifier = Modifier.fillMaxSize(),
-                              contentScale = ContentScale.Crop
-                          )
-                      } else {
-                          Box(
-                              modifier = Modifier
-                                  .fillMaxSize()
-                                  .background(
-                                      Brush.verticalGradient(
-                                          colors = listOf(Color(0xFF142440), Color(0xFF081220))
-                                      )
-                                  ),
-                              contentAlignment = Alignment.Center
-                          ) {
-                              Text(
-                                  text = brand.name,
-                                  color = TextWhite,
-                                  fontWeight = FontWeight.Bold,
-                                  fontSize = 15.sp
-                              )
-                          }
-                      }
-
-                      // Градиентная плашка снизу для читаемости
-                      Box(
-                          modifier = Modifier
-                              .fillMaxWidth()
-                              .align(Alignment.BottomCenter)
-                              .background(
-                                  Brush.verticalGradient(
-                                      listOf(Color.Transparent, Color(0xEE030812))
-                                  )
-                              )
-                              .padding(vertical = 4.dp),
-                          contentAlignment = Alignment.Center
-                      ) {
-                          Text(
-                              text = brand.name,
-                              color = TextWhite,
-                              fontWeight = FontWeight.SemiBold,
-                              fontSize = 12.sp,
-                              textAlign = TextAlign.Center
-                          )
-                      }
-                  }
-              }
-          }
-
-          // Экран поколений выбранного бренда
-          @Composable
-          fun BrandGenerationsScreen(
-              brand: BrandInfo,
-              onBack: () -> Unit,
-              onGenClick: (GenerationInfo) -> Unit
-          ) {
-              Column(
-                  modifier = Modifier
-                      .fillMaxSize()
-                      .background(BgDark)
-              ) {
-                  TopBar(title = brand.fullName, onBack = onBack)
-
-                  Text(
-                      text = "Выберите поколение / модель:",
-                      color = TextMuted,
-                      fontSize = 14.sp,
-                      modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                  )
-
-                  LazyColumn(
-                      modifier = Modifier.fillMaxSize(),
-                      contentPadding = PaddingValues(16.dp),
-                      verticalArrangement = Arrangement.spacedBy(12.dp)
-                  ) {
-                      items(brand.generations) { gen ->
-                          Card(
-                              modifier = Modifier
-                                  .fillMaxWidth()
-                                  .clickable { onGenClick(gen) },
-                              shape = RoundedCornerShape(12.dp),
-                              colors = CardDefaults.cardColors(containerColor = CardBg),
-                              border = BorderStroke(1.dp, CardBorder)
-                          ) {
-                              Row(
-                                  modifier = Modifier
-                                      .fillMaxWidth()
-                                      .padding(16.dp),
-                                  verticalAlignment = Alignment.CenterVertically,
-                                  horizontalArrangement = Arrangement.SpaceBetween
-                              ) {
-                                  Column(modifier = Modifier.weight(1f)) {
-                                      Text(
-                                          text = gen.name,
-                                          color = TextWhite,
-                                          fontSize = 16.sp,
-                                          fontWeight = FontWeight.Bold
-                                      )
-                                      Spacer(modifier = Modifier.height(4.dp))
-                                      Text(
-                                          text = "Годы выпуска: ${gen.years}",
-                                          color = NeonBlueLight,
-                                          fontSize = 13.sp
-                                      )
-                                      Text(
-                                          text = "${gen.engine} (${gen.power})",
-                                          color = TextMuted,
-                                          fontSize = 12.sp
-                                      )
-                                  }
-                                  
+                      Row(verticalAlignmen
